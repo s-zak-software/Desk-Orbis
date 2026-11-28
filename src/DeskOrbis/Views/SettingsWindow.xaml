@@ -113,6 +113,27 @@
                             <TextBlock x:Name="HoverDelayText" VerticalAlignment="Center" MinWidth="60" />
                         </StackPanel>
 
+                        <TextBlock Text="見た目" FontWeight="SemiBold" FontSize="15" Margin="0,28,0,0" />
+                        <TextBlock Text="円（背景）の色" Margin="0,10,0,6" />
+                        <WrapPanel x:Name="DiscColorPresets" />
+                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                            <TextBlock Text="カスタム" VerticalAlignment="Center" Margin="0,0,10,0" Opacity="0.8" />
+                            <TextBox x:Name="DiscColorBox" Width="110" TextChanged="DiscColorBox_TextChanged" />
+                            <Border x:Name="DiscColorPreview" Width="28" Height="28" CornerRadius="14" Margin="10,0,0,0"
+                                    BorderBrush="#40FFFFFF" BorderThickness="1" />
+                            <TextBlock x:Name="DiscColorError" Foreground="#FFFF8A80" VerticalAlignment="Center" Margin="10,0,0,0" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                            <TextBlock Text="背景の濃さ" VerticalAlignment="Center" />
+                            <Slider x:Name="DiscOpacitySlider" Minimum="50" Maximum="100" TickFrequency="5"
+                                    IsSnapToTickEnabled="True" Width="240" Margin="14,0" VerticalAlignment="Center"
+                                    ValueChanged="DiscOpacitySlider_ValueChanged" />
+                            <TextBlock x:Name="DiscOpacityText" VerticalAlignment="Center" MinWidth="50" />
+                        </StackPanel>
+                        <CheckBox x:Name="StarCheck" Content="星のきらめき（円を宇宙に見立てた演出）" Margin="0,14,0,0" />
+                        <TextBlock TextWrapping="Wrap" Opacity="0.7" Margin="28,4,0,0"
+                                   Text="星がまたたくアニメーションで、少しだけ PC に負荷がかかります（メニューを開いている間だけ動きます）。「アニメーションを有効にする」がオフのときは、星は止まった表示になります。" />
+
                         <TextBlock Text="履歴" FontWeight="SemiBold" FontSize="15" Margin="0,28,0,0" />
                         <CheckBox x:Name="HistoryCheck" Content="起動した項目を履歴に記録する（検索欄に「最近使った項目」として表示）"
                                   Margin="0,8,0,0" />

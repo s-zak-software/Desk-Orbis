@@ -87,6 +87,11 @@ public partial class SettingsWindow : Window
         SettingsPathText.Text = settingsPath;
         HistoryCheck.IsChecked = work.HistoryEnabled;
         UpdateHistoryCount();
+        BuildDiscColorPresets();
+        DiscColorBox.Text = AppearancePresets.Normalize(work.DiscColor) ?? AppearancePresets.DefaultDiscColor;
+        DiscOpacitySlider.Value = Math.Clamp(work.DiscOpacity, 50, 100);
+        StarCheck.IsChecked = work.StarEffect;
+        UpdateDiscColorUi();
 
         var autoStart = AutoStart.GetState();
         _autoStartInitial = autoStart == AutoStartState.Enabled;
@@ -97,6 +102,7 @@ public partial class SettingsWindow : Window
         AnimationCheck.Click += (_, _) => MarkDirty();
         AutoStartCheck.Click += (_, _) => MarkDirty();
         HistoryCheck.Click += (_, _) => MarkDirty();
+        StarCheck.Click += (_, _) => MarkDirty();
         HoverCheck.Click += (_, _) => { UpdateHoverDelayUi(); MarkDirty(); };
         UpdateItemButtons();
     }
@@ -746,6 +752,58 @@ public partial class SettingsWindow : Window
         HoverDelayPanel.Opacity = HoverDelayPanel.IsEnabled ? 1 : 0.5;
     }
 
+    // ---- 見た目 ----
+
+    private readonly List<Border> _discSwatches = new();
+
+    /// <summary>円の色の見本（クリックでその色を選ぶ）。</summary>
+    private void BuildDiscColorPresets()
+    {
+        DiscColorPresets.Children.Clear();
+        _discSwatches.Clear();
+        foreach (var (name, color) in AppearancePresets.DiscColors)
+        {
+            AppearancePresets.TryParseRgb(color, out var r, out var g, out var b);
+            var swatch = new Border
+            {
+                Width = 32, Height = 32, CornerRadius = new CornerRadius(16), Margin = new Thickness(0, 0, 10, 0),
+                Background = new SolidColorBrush(Color.FromRgb(r, g, b)),
+                BorderThickness = new Thickness(2), Cursor = Cursors.Hand, ToolTip = $"{name}  {color}", Tag = color,
+            };
+            swatch.MouseLeftButtonUp += (_, _) => DiscColorBox.Text = color;
+            _discSwatches.Add(swatch);
+            DiscColorPresets.Children.Add(swatch);
+        }
+    }
+
+    private void DiscColorBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (DiscColorPreview == null) return; // InitializeComponent 中
+        UpdateDiscColorUi();
+        MarkDirty();
+    }
+
+    private void DiscOpacitySlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (DiscOpacityText == null) return; // InitializeComponent 中
+        UpdateDiscColorUi();
+        MarkDirty();
+    }
+
+    /// <summary>見本の選択表示・プレビュー（濃さも反映）・入力エラーを更新する。</summary>
+    private void UpdateDiscColorUi()
+    {
+        var normalized = AppearancePresets.Normalize(DiscColorBox.Text);
+        DiscOpacityText.Text = $"{(int)DiscOpacitySlider.Value} %";
+        DiscColorError.Text = normalized == null ? "#RRGGBB の形式で入力してください" : "";
+        if (normalized != null && AppearancePresets.TryParseRgb(normalized, out var r, out var g, out var b))
+            DiscColorPreview.Background = new SolidColorBrush(Color.FromArgb((byte)Math.Round(DiscOpacitySlider.Value * 2.55), r, g, b));
+        foreach (var s in _discSwatches)
+            s.BorderBrush = (string)s.Tag == normalized
+                ? new SolidColorBrush(Color.FromRgb(0x5A, 0xB0, 0xFF))
+                : new SolidColorBrush(Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF));
+    }
+
     // ---- 履歴 ----
 
     private void UpdateHistoryCount()
@@ -775,6 +833,13 @@ public partial class SettingsWindow : Window
         {
             Tabs.SelectedIndex = 2;
             ShowHotkeyError("ホットキーを設定してください。");
+            return;
+        }
+
+        if (AppearancePresets.Normalize(DiscColorBox.Text) == null)
+        {
+            Tabs.SelectedIndex = 2;
+            DiscColorError.Text = "#RRGGBB の形式で入力してください";
             return;
         }
 
@@ -820,6 +885,9 @@ public partial class SettingsWindow : Window
         next.HoverExpand = HoverCheck.IsChecked == true;
         next.HoverDelayMs = (int)HoverDelaySlider.Value;
         next.HistoryEnabled = HistoryCheck.IsChecked == true;
+        next.DiscColor = AppearancePresets.Normalize(DiscColorBox.Text) ?? _work.DiscColor;
+        next.DiscOpacity = (int)DiscOpacitySlider.Value;
+        next.StarEffect = StarCheck.IsChecked == true;
         next.Categories = categories.OrderBy(c => c.Slot).Select(c => new Category
         {
             Id = c.Id, Name = c.Name, Glyph = c.Glyph, Slot = c.Slot,

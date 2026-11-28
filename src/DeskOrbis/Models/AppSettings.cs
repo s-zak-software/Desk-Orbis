@@ -24,6 +24,15 @@ public sealed class AppSettings
     /// <summary>起動した項目を履歴に記録し、検索欄の初期表示に出す。</summary>
     public bool HistoryEnabled { get; set; } = true;
 
+    /// <summary>円（背景）の色 "#RRGGBB"。</summary>
+    public string DiscColor { get; set; } = AppearancePresets.DefaultDiscColor;
+
+    /// <summary>円（背景）の不透明度（50〜100%）。</summary>
+    public int DiscOpacity { get; set; } = 95;
+
+    /// <summary>星のきらめき（円を宇宙に見立てた演出）。</summary>
+    public bool StarEffect { get; set; } = true;
+
     /// <summary>
     /// 第1リングのカテゴリ。Slot 0〜7（0=12時、時計回りに45°ずつ）。
     /// Slot が無効・重複の場合は 上→右→下→左→斜め の順で空きに配置する。

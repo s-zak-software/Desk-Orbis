@@ -53,7 +53,6 @@ public partial class OrbitWindow : Window
     private static readonly int[] SlotPriority = { 0, 2, 4, 6, 1, 3, 5, 7 };
 
     // ---- 配色（ダーク基調） ----
-    private static readonly SolidColorBrush DiscFill = MakeBrush("#F2171A20");
     private static readonly SolidColorBrush DiscStroke = MakeBrush("#30FFFFFF");
     private static readonly SolidColorBrush OrbitLine = MakeBrush("#22FFFFFF");
     private static readonly SolidColorBrush NodeFill = MakeBrush("#FF252931");
@@ -197,6 +196,13 @@ public partial class OrbitWindow : Window
     private bool _renderingHooked;
 
     private readonly Ellipse _disc = new();
+
+    // ---- 星のきらめき（円を宇宙に見立てた演出） ----
+    private readonly Canvas _starLayer = new();
+    private readonly List<(UIElement Element, double BaseOpacity, DoubleAnimation Twinkle, ScaleTransform? Glint, DoubleAnimation? GlintScale)> _stars = new();
+    private bool _starsRunning;
+    private const int StarCount = 80;
+    private const int GlintCount = 5;
     private readonly ScaleTransform _discScale = new(1, 1, DiscRadiusFull, DiscRadiusFull);
     private readonly ScaleTransform _rootScale = new(1, 1, Center, Center);
     private readonly Canvas _innerLayer = new();
@@ -319,6 +325,7 @@ public partial class OrbitWindow : Window
         _hubHover = false; // 開いた直後はポインターを中央に移しただけなので、ホバー扱いしない
 
         StartSpokeFlow();
+        ApplyAppearance();
         if (AnimationEnabled)
         {
             Animate(Root, OpacityProperty, 0, 1);
@@ -340,6 +347,7 @@ public partial class OrbitWindow : Window
         HideMessage();
         ShowPointer();
         StopSpokeFlow();
+        StopStars();
         Hide();
     }
 
@@ -410,12 +418,21 @@ public partial class OrbitWindow : Window
 
         // 背景ディスク（ホームでは縮小、カテゴリ選択で拡大）
         _disc.Width = _disc.Height = DiscRadiusFull * 2;
-        _disc.Fill = DiscFill;
+        _disc.Fill = BuildDiscFill(AppearancePresets.DefaultDiscColor, 95);
         _disc.Stroke = DiscStroke;
         _disc.StrokeThickness = 1;
         _disc.RenderTransform = _discScale;
         Place(_disc, Center - DiscRadiusFull, Center - DiscRadiusFull);
         Root.Children.Add(_disc);
+
+        // 星のレイヤー（円と同じ大きさ・同じ拡大縮小で、円の内側だけに描く）
+        _starLayer.Width = _starLayer.Height = DiscRadiusFull * 2;
+        _starLayer.Clip = new EllipseGeometry(new Point(DiscRadiusFull, DiscRadiusFull), DiscRadiusFull - 1, DiscRadiusFull - 1);
+        _starLayer.RenderTransform = _discScale;
+        _starLayer.IsHitTestVisible = false;
+        Place(_starLayer, Center - DiscRadiusFull, Center - DiscRadiusFull);
+        BuildStars();
+        Root.Children.Add(_starLayer);
 
         Root.Children.Add(_innerRing);
 
@@ -2550,6 +2567,162 @@ public partial class OrbitWindow : Window
             line.Y2 = y2;
         }
         _spoke.Visibility = Visibility.Visible;
+    }
+
+    // =====================================================================
+    // 円の色と星のきらめき
+    // =====================================================================
+
+    /// <summary>設定の色・濃さ・星の有無を反映する（メニューを開くたび）。</summary>
+    private void ApplyAppearance()
+    {
+        var s = _getSettings();
+        _disc.Fill = BuildDiscFill(s.DiscColor, s.DiscOpacity);
+        _starLayer.Visibility = s.StarEffect ? Visibility.Visible : Visibility.Collapsed;
+        if (s.StarEffect && s.Animation) StartStars();
+        else StopStars();
+    }
+
+    /// <summary>円の塗り。中心をわずかに明るくしたグラデーションで奥行きを出す。</summary>
+    private static Brush BuildDiscFill(string color, int opacityPercent)
+    {
+        if (!AppearancePresets.TryParseRgb(color, out var r, out var g, out var b))
+            AppearancePresets.TryParseRgb(AppearancePresets.DefaultDiscColor, out r, out g, out b);
+        byte a = (byte)Math.Round(Math.Clamp(opacityPercent, 50, 100) * 2.55);
+        static byte Lighten(byte v) => (byte)Math.Min(255, v + (255 - v) * 0.08);
+
+        var brush = new RadialGradientBrush
+        {
+            GradientOrigin = new Point(0.5, 0.42),
+            Center = new Point(0.5, 0.5),
+            RadiusX = 0.5,
+            RadiusY = 0.5,
+        };
+        brush.GradientStops.Add(new GradientStop(Color.FromArgb(a, Lighten(r), Lighten(g), Lighten(b)), 0));
+        brush.GradientStops.Add(new GradientStop(Color.FromArgb(a, r, g, b), 1));
+        brush.Freeze();
+        return brush;
+    }
+
+    /// <summary>
+    /// 星を配置する（位置は毎回同じになるよう乱数の種を固定）。
+    /// 淡い星雲のにじみ、またたく小さな星、十字に光る明るい星の3種類。
+    /// </summary>
+    private void BuildStars()
+    {
+        var rng = new Random(20261128);
+        double R = DiscRadiusFull;
+        Point RandomPoint(double margin)
+        {
+            double rr = (R - margin) * Math.Sqrt(rng.NextDouble());
+            double th = rng.NextDouble() * Math.PI * 2;
+            return new Point(R + rr * Math.Cos(th), R + rr * Math.Sin(th));
+        }
+
+        // 星雲（動かない淡いにじみ）
+        var nebulaColors = new[] { Color.FromRgb(0x6A, 0x5A, 0xFF), Color.FromRgb(0x3A, 0x9B, 0xFF), Color.FromRgb(0xC0, 0x5A, 0xD8) };
+        foreach (var c in nebulaColors)
+        {
+            double size = 220 + rng.NextDouble() * 160;
+            var p = RandomPoint(size / 3);
+            var fill = new RadialGradientBrush(Color.FromArgb(0x26, c.R, c.G, c.B), Color.FromArgb(0, c.R, c.G, c.B));
+            fill.Freeze();
+            var blob = new Ellipse { Width = size, Height = size, Fill = fill };
+            Place(blob, p.X - size / 2, p.Y - size / 2);
+            _starLayer.Children.Add(blob);
+        }
+
+        // またたく小さな星
+        var tints = new[] { Color.FromRgb(0xFF, 0xFF, 0xFF), Color.FromRgb(0xCF, 0xE3, 0xFF), Color.FromRgb(0xFF, 0xF1, 0xD6) };
+        for (int i = 0; i < StarCount; i++)
+        {
+            double d = 0.9 + rng.NextDouble() * 1.8;
+            var brush = new SolidColorBrush(tints[rng.Next(tints.Length)]);
+            brush.Freeze();
+            var star = new Ellipse { Width = d, Height = d, Fill = brush };
+            var p = RandomPoint(4);
+            Place(star, p.X - d / 2, p.Y - d / 2);
+            double baseOpacity = 0.25 + rng.NextDouble() * 0.6;
+            star.Opacity = baseOpacity;
+            var twinkle = new DoubleAnimation(baseOpacity * 0.2, baseOpacity, new Duration(TimeSpan.FromSeconds(1.2 + rng.NextDouble() * 2.6)))
+            {
+                AutoReverse = true,
+                RepeatBehavior = RepeatBehavior.Forever,
+                BeginTime = TimeSpan.FromSeconds(rng.NextDouble() * 3),
+                EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut },
+            };
+            twinkle.Freeze();
+            _starLayer.Children.Add(star);
+            _stars.Add((star, baseOpacity, twinkle, null, null));
+        }
+
+        // 十字に光る明るい星（きらっと光ってはしばらく暗くなる）
+        for (int i = 0; i < GlintCount; i++)
+        {
+            double len = 9 + rng.NextDouble() * 7;
+            var glow = new SolidColorBrush(Color.FromRgb(0xE8, 0xF2, 0xFF));
+            glow.Freeze();
+            var g = new Canvas { Width = len * 2, Height = len * 2 };
+            g.Children.Add(new Line { X1 = 0, Y1 = len, X2 = len * 2, Y2 = len, Stroke = glow, StrokeThickness = 0.8, Opacity = 0.8 });
+            g.Children.Add(new Line { X1 = len, Y1 = 0, X2 = len, Y2 = len * 2, Stroke = glow, StrokeThickness = 0.8, Opacity = 0.8 });
+            var core = new Ellipse { Width = 3, Height = 3, Fill = glow };
+            Place(core, len - 1.5, len - 1.5);
+            g.Children.Add(core);
+            var scale = new ScaleTransform(1, 1, len, len);
+            g.RenderTransform = scale;
+            var p = RandomPoint(len + 6);
+            Place(g, p.X - len, p.Y - len);
+            g.Opacity = 0.15;
+
+            var duration = TimeSpan.FromSeconds(2.5 + rng.NextDouble() * 3);
+            var begin = TimeSpan.FromSeconds(rng.NextDouble() * 4);
+            var twinkle = new DoubleAnimation(0.05, 1, new Duration(duration))
+            {
+                AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, BeginTime = begin,
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn },
+            };
+            twinkle.Freeze();
+            var grow = new DoubleAnimation(0.4, 1.15, new Duration(duration))
+            {
+                AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, BeginTime = begin,
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn },
+            };
+            grow.Freeze();
+            _starLayer.Children.Add(g);
+            _stars.Add((g, 0.15, twinkle, scale, grow));
+        }
+    }
+
+    private void StartStars()
+    {
+        if (_starsRunning) return;
+        _starsRunning = true;
+        foreach (var (element, _, twinkle, glint, grow) in _stars)
+        {
+            element.BeginAnimation(OpacityProperty, twinkle);
+            if (glint != null && grow != null)
+            {
+                glint.BeginAnimation(ScaleTransform.ScaleXProperty, grow);
+                glint.BeginAnimation(ScaleTransform.ScaleYProperty, grow);
+            }
+        }
+    }
+
+    /// <summary>メニューを閉じている間や、演出・アニメーションがオフのときは止める（負荷を抑える）。</summary>
+    private void StopStars()
+    {
+        if (!_starsRunning) return;
+        _starsRunning = false;
+        foreach (var (element, baseOpacity, _, glint, _) in _stars)
+        {
+            element.BeginAnimation(OpacityProperty, null);
+            element.Opacity = baseOpacity;
+            if (glint != null)
+            {
+                glint.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+                glint.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            }
+        }
     }
 
     /// <summary>線の上の光の粒を、内側から外側へ流し続ける（アニメーションがオフなら止めておく）。</summary>

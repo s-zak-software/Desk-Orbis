@@ -45,6 +45,40 @@ public static class GlyphPresets
     };
 }
 
+/// <summary>円（背景）の色の見本と、色文字列の扱い。</summary>
+public static class AppearancePresets
+{
+    public const string DefaultDiscColor = "#171A20";
+
+    public static readonly IReadOnlyList<(string Name, string Color)> DiscColors = new[]
+    {
+        ("宇宙（既定）", DefaultDiscColor),
+        ("ミッドナイト", "#0D1B2A"),
+        ("ディープブルー", "#0B2545"),
+        ("星雲パープル", "#22163A"),
+        ("オーロラグリーン", "#0E2420"),
+        ("ブラック", "#08080A"),
+        ("スレート", "#2B2F36"),
+        ("ワインレッド", "#2A1218"),
+    };
+
+    /// <summary>"#RRGGBB" または "RRGGBB" を読み取る。</summary>
+    public static bool TryParseRgb(string? text, out byte r, out byte g, out byte b)
+    {
+        r = g = b = 0;
+        var t = (text ?? "").Trim().TrimStart('#');
+        if (t.Length != 6 || !int.TryParse(t, System.Globalization.NumberStyles.HexNumber, null, out int v)) return false;
+        r = (byte)(v >> 16);
+        g = (byte)(v >> 8);
+        b = (byte)v;
+        return true;
+    }
+
+    /// <summary>"#RRGGBB"（大文字）にそろえる。読めなければ null。</summary>
+    public static string? Normalize(string? text) =>
+        TryParseRgb(text, out var r, out var g, out var b) ? $"#{r:X2}{g:X2}{b:X2}" : null;
+}
+
 public static class ItemTypeText
 {
     public static string Of(ItemType type) => type switch
