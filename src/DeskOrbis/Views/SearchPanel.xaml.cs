@@ -10,7 +10,7 @@ using DeskOrbis.Services;
 namespace DeskOrbis.Views;
 
 /// <summary>検索欄の初期表示に出す、最近使った項目。</summary>
-public sealed record RecentItem(LaunchItem Item, Category Category, DateTime LaunchedAt);
+public sealed record RecentItem(LaunchItem Item, string Location, DateTime LaunchedAt);
 
 /// <summary>
 /// メニュー内の検索パネル。入力に合わせて結果を絞り込み、↑↓で選択・Enter で起動する。
@@ -94,14 +94,14 @@ public partial class SearchPanel : UserControl
                 ? "↑↓ で選択、Enter で起動、Esc で戻る"
                 : "最近使った項目";
             foreach (var r in recent)
-                ResultList.Items.Add(CreateRow(r.Item, $"{r.Category.Name}  ·  {RelativeTime(r.LaunchedAt)}"));
+                ResultList.Items.Add(CreateRow(r.Item, $"{r.Location}  ·  {RelativeTime(r.LaunchedAt)}"));
             if (ResultList.Items.Count > 0) Select(0);
             return;
         }
 
         var results = ItemSearch.Search(_getSettings(), query);
         StatusText.Text = results.Count == 0 ? "見つかりません" : $"{results.Count} 件";
-        foreach (var r in results) ResultList.Items.Add(CreateRow(r.Item, $"{r.Category.Name}  ·  {r.Item.Target}"));
+        foreach (var r in results) ResultList.Items.Add(CreateRow(r.Item, $"{r.Location}  ·  {r.Item.Target}"));
         if (ResultList.Items.Count > 0) Select(0);
     }
 

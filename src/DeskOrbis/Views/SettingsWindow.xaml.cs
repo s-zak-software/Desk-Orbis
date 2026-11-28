@@ -9,17 +9,24 @@ using System.Windows.Input;
 using System.Windows.Media;
 using DeskOrbis.Models;
 using DeskOrbis.Services;
+using Container = DeskOrbis.Models.Container;
 
 namespace DeskOrbis.Views;
 
 /// <summary>項目一覧の1行。</summary>
 public sealed class ItemRow
 {
-    public ItemRow(LaunchItem item) => Item = item;
+    public ItemRow(LaunchItem item, string name, string target)
+    {
+        Item = item;
+        Name = name;
+        Target = target;
+    }
+
     public LaunchItem Item { get; }
-    public string Name => Item.Name;
+    public string Name { get; }
     public string TypeText => ItemTypeText.Of(Item.Type);
-    public string Target => Item.Target;
+    public string Target { get; }
     public string StateText => Item.Enabled ? "表示" : "非表示";
 }
 
@@ -116,6 +123,13 @@ public partial class SettingsWindow : Window
     private Category? CurrentCategory => (CategoryList.SelectedItem as ListBoxItem)?.Tag as Category;
     private ItemRow? CurrentRow => ItemList.SelectedItem as ItemRow;
 
+    /// <summary>一覧で開いているグループ（外側から順）。空ならカテゴリの直下。</summary>
+    private readonly List<LaunchItem> _groupPath = new();
+    private string? CurrentGroupId => _groupPath.Count == 0 ? null : _groupPath[^1].Id;
+
+    /// <summary>編集中のカテゴリ（未保存の追加・削除を含む）と項目をまとめた見え方。</summary>
+    private AppSettings View => new() { Categories = ActiveCategories.ToList(), Items = _work.Items };
+
     private void RefreshCategoryList()
     {
         var keepId = CurrentCategory?.Id;
@@ -140,6 +154,7 @@ public partial class SettingsWindow : Window
 
         var target = CategoryList.Items.Cast<ListBoxItem>().FirstOrDefault(i => ((Category)i.Tag).Id == keepId)
                      ?? CategoryList.Items.Cast<ListBoxItem>().FirstOrDefault();
+        if (target == null || ((Category)target.Tag).Id != keepId) _groupPath.Clear();
         CategoryList.SelectedItem = target;
         RefreshItems();
     }
@@ -148,12 +163,36 @@ public partial class SettingsWindow : Window
     {
         var cat = CurrentCategory;
         var keep = select ?? CurrentRow?.Item;
-        var rows = cat == null
-            ? new List<ItemRow>()
-            : _work.Items.Where(i => i.CategoryId == cat.Id).OrderBy(i => i.Order).Select(i => new ItemRow(i)).ToList();
+        var view = View;
+        var rows = new List<ItemRow>();
+        if (cat != null)
+        {
+            foreach (var item in ItemTree.Children(view, cat.Id, CurrentGroupId))
+            {
+                switch (item.Type)
+                {
+                    case ItemType.Group:
+                        rows.Add(new ItemRow(item, item.Name + "  ›", $"{ItemTree.Children(view, cat.Id, item.Id).Count} 件"));
+                        break;
+                    case ItemType.Link:
+                        var target = ItemTree.Resolve(view, item);
+                        rows.Add(target == null
+                            ? new ItemRow(item, "（リンク先がありません）", "")
+                            : new ItemRow(item, "⤷ " + target.Name, $"リンク元: {ItemTree.LocationLabel(view, target)}"));
+                        break;
+                    default:
+                        rows.Add(new ItemRow(item, item.Name, item.Target));
+                        break;
+                }
+            }
+        }
         ItemList.ItemsSource = rows;
         ItemList.SelectedItem = rows.FirstOrDefault(r => r.Item == keep);
         if (ItemList.SelectedItem != null) ItemList.ScrollIntoView(ItemList.SelectedItem);
+
+        PathText.Text = cat == null ? "" :
+            string.Join(ItemTree.PathSeparator, new[] { cat.Name }.Concat(_groupPath.Select(g => g.Name)));
+        UpButton.IsEnabled = _groupPath.Count > 0;
         UpdateItemButtons();
     }
 
@@ -162,6 +201,8 @@ public partial class SettingsWindow : Window
         bool hasCat = CurrentCategory != null;
         bool hasRow = CurrentRow != null;
         AddItemButton.IsEnabled = hasCat;
+        AddGroupButton.IsEnabled = hasCat;
+        AddLinkButton.IsEnabled = hasCat;
         EditItemButton.IsEnabled = hasRow;
         DeleteItemButton.IsEnabled = hasRow;
         MoveUpButton.IsEnabled = hasRow && ItemList.SelectedIndex > 0;
@@ -170,6 +211,7 @@ public partial class SettingsWindow : Window
 
     private void CategoryList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        _groupPath.Clear();
         RefreshItems();
         e.Handled = true;
     }
@@ -182,14 +224,58 @@ public partial class SettingsWindow : Window
 
     private void ItemList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (CurrentRow != null) EditItem(CurrentRow.Item);
+        if (CurrentRow != null) OpenRow(CurrentRow.Item);
     }
 
     private void ItemList_KeyDown(object sender, KeyEventArgs e)
     {
+        if (e.Key == Key.Back && _groupPath.Count > 0) { GoUp(); e.Handled = true; return; }
         if (CurrentRow == null) return;
-        if (e.Key == Key.Enter) { EditItem(CurrentRow.Item); e.Handled = true; }
+        if (e.Key == Key.Enter) { OpenRow(CurrentRow.Item); e.Handled = true; }
         else if (e.Key == Key.Delete) { DeleteItem(CurrentRow.Item); e.Handled = true; }
+    }
+
+    /// <summary>行を開く: グループは中に入り、それ以外は編集する。</summary>
+    private void OpenRow(LaunchItem item)
+    {
+        if (item.Type == ItemType.Group)
+        {
+            _groupPath.Add(item);
+            RefreshItems();
+            if (ItemList.Items.Count > 0) ItemList.SelectedIndex = 0;
+        }
+        else
+        {
+            EditItem(item);
+        }
+    }
+
+    private void Up_Click(object sender, RoutedEventArgs e) => GoUp();
+
+    private void GoUp()
+    {
+        if (_groupPath.Count == 0) return;
+        var left = _groupPath[^1];
+        _groupPath.RemoveAt(_groupPath.Count - 1);
+        RefreshItems(left);
+    }
+
+    /// <summary>指定したまとまりを一覧に表示する。</summary>
+    private void NavigateTo(string categoryId, string? groupId, LaunchItem? select = null)
+    {
+        var target = CategoryList.Items.Cast<ListBoxItem>().FirstOrDefault(i => ((Category)i.Tag).Id == categoryId);
+        if (target != null && CategoryList.SelectedItem != target) CategoryList.SelectedItem = target; // ここで _groupPath は空になる
+        _groupPath.Clear();
+        var view = View;
+        var group = groupId == null ? null : view.Items.FirstOrDefault(i => i.Id == groupId && i.Type == ItemType.Group);
+        if (group != null) _groupPath.AddRange(ItemTree.Ancestors(view, group));
+        RefreshItems(select);
+    }
+
+    private string CurrentLocationLabel()
+    {
+        var cat = CurrentCategory;
+        return cat == null ? "" : string.Join(ItemTree.PathSeparator, new[] { cat.Name }.Concat(_groupPath.Select(g => g.Name)));
     }
 
     private void AddItem_Click(object sender, RoutedEventArgs e)
@@ -197,16 +283,77 @@ public partial class SettingsWindow : Window
         var cat = CurrentCategory;
         if (cat == null) return;
 
-        var dlg = new ItemEditDialog(null, ActiveCategories.ToList(), cat.Id) { Owner = this };
+        var dlg = new ItemEditDialog(null, ItemTree.Containers(View), cat.Id, CurrentGroupId) { Owner = this };
         if (dlg.ShowDialog() != true) return;
 
         var item = dlg.Result;
         item.Id = Guid.NewGuid().ToString("N");
-        item.Order = NextOrder(item.CategoryId);
+        item.Order = ItemTree.NextOrder(View, item.CategoryId, item.ParentId);
         _work.Items.Add(item);
         MarkDirty();
-        SelectCategory(item.CategoryId);
-        RefreshItems(item);
+        NavigateTo(item.CategoryId, item.ParentId, item);
+    }
+
+    private void AddGroup_Click(object sender, RoutedEventArgs e)
+    {
+        var cat = CurrentCategory;
+        if (cat == null) return;
+
+        var dlg = new CategoryEditDialog("グループの追加", CurrentLocationLabel(), null, null) { Owner = this };
+        if (dlg.ShowDialog() != true) return;
+
+        var group = new LaunchItem
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            CategoryId = cat.Id,
+            ParentId = CurrentGroupId,
+            Type = ItemType.Group,
+            Name = dlg.CategoryName,
+            Icon = dlg.Glyph,
+            Order = ItemTree.NextOrder(View, cat.Id, CurrentGroupId),
+        };
+        _work.Items.Add(group);
+        MarkDirty();
+        RefreshItems(group);
+    }
+
+    private void AddLink_Click(object sender, RoutedEventArgs e)
+    {
+        var cat = CurrentCategory;
+        if (cat == null) return;
+
+        var view = View;
+        var entries = view.Items
+            .Where(ItemTree.IsLaunchable)
+            .Select(i => new PickEntry(i.Name, ItemTree.LocationLabel(view, i), i.Id))
+            .OrderBy(x => x.SubText).ThenBy(x => x.Text)
+            .ToList();
+        var dlg = new PickDialog("リンクを追加", $"「{CurrentLocationLabel()}」に置く項目を選んでください。", entries) { Owner = this };
+        if (dlg.ShowDialog() != true || dlg.SelectedTag is not string targetId) return;
+
+        var target = view.Items.First(i => i.Id == targetId);
+        bool exists = ItemTree.Children(view, cat.Id, CurrentGroupId)
+            .Any(i => i.Id == targetId || (i.Type == ItemType.Link && i.LinkTargetId == targetId));
+        if (exists)
+        {
+            MessageBox.Show(this, $"「{CurrentLocationLabel()}」には、すでに「{target.Name}」があります。", "リンクを追加",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var link = new LaunchItem
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            CategoryId = cat.Id,
+            ParentId = CurrentGroupId,
+            Type = ItemType.Link,
+            LinkTargetId = targetId,
+            Name = target.Name,
+            Order = ItemTree.NextOrder(view, cat.Id, CurrentGroupId),
+        };
+        _work.Items.Add(link);
+        MarkDirty();
+        RefreshItems(link);
     }
 
     private void EditItem_Click(object sender, RoutedEventArgs e)
@@ -214,18 +361,38 @@ public partial class SettingsWindow : Window
         if (CurrentRow != null) EditItem(CurrentRow.Item);
     }
 
+    /// <summary>編集。グループは名前とアイコン、リンクはリンク元の項目を編集する。</summary>
     private void EditItem(LaunchItem item)
     {
-        var dlg = new ItemEditDialog(item, ActiveCategories.ToList(), item.CategoryId) { Owner = this };
+        var view = View;
+        if (item.Type == ItemType.Group)
+        {
+            var location = ItemTree.Containers(view).FirstOrDefault(c => c.CategoryId == item.CategoryId && c.GroupId == item.ParentId)?.Label ?? "";
+            var gd = new CategoryEditDialog("グループの編集", location, item.Name, item.Icon ?? ItemTree.GroupGlyph) { Owner = this };
+            if (gd.ShowDialog() != true) return;
+            item.Name = gd.CategoryName;
+            item.Icon = gd.Glyph;
+            MarkDirty();
+            RefreshItems(item);
+            return;
+        }
+
+        var original = item.Type == ItemType.Link ? ItemTree.Resolve(view, item) : item;
+        if (original == null) return;
+
+        var dlg = new ItemEditDialog(original, ItemTree.Containers(view), original.CategoryId, original.ParentId) { Owner = this };
         if (dlg.ShowDialog() != true) return;
 
         var edited = dlg.Result;
-        if (edited.CategoryId != item.CategoryId) edited.Order = NextOrder(edited.CategoryId);
-        int index = _work.Items.IndexOf(item);
+        if (edited.CategoryId != original.CategoryId || edited.ParentId != original.ParentId)
+            edited.Order = ItemTree.NextOrder(view, edited.CategoryId, edited.ParentId);
+        int index = _work.Items.IndexOf(original);
         _work.Items[index] = edited;
         MarkDirty();
-        SelectCategory(edited.CategoryId);
-        RefreshItems(edited);
+
+        // リンクから編集した場合は今の一覧のまま、本体を編集した場合は移動先を表示
+        if (item.Type == ItemType.Link) RefreshItems(item);
+        else NavigateTo(edited.CategoryId, edited.ParentId, edited);
     }
 
     private void DeleteItem_Click(object sender, RoutedEventArgs e)
@@ -235,19 +402,33 @@ public partial class SettingsWindow : Window
 
     private void DeleteItem(LaunchItem item)
     {
-        var answer = MessageBox.Show(this,
-            $"「{item.Name}」を削除しますか？\n（登録先のファイルやフォルダ自体は削除されません）",
-            "項目の削除", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
+        string title, message;
+        if (item.Type == ItemType.Link)
+        {
+            title = "リンクを外す";
+            message = "このリンクを外しますか？\n（リンク元の項目はそのまま残ります）";
+        }
+        else
+        {
+            var (contents, links) = ItemTree.CountDeletion(View, item);
+            bool isGroup = item.Type == ItemType.Group;
+            title = isGroup ? "グループの削除" : "項目の削除";
+            message = (isGroup ? $"グループ「{item.Name}」" : $"「{item.Name}」") + "を削除しますか？";
+            if (contents > 0) message += $"\n中の項目 {contents} 件も削除されます。";
+            if (links > 0) message += $"\nほかの場所にあるリンク {links} 件も削除されます。";
+            message += "\n（登録先のファイルやフォルダ自体は削除されません）";
+        }
+        var answer = MessageBox.Show(this, message, title, MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
         if (answer != MessageBoxResult.Yes) return;
 
         int index = ItemList.SelectedIndex;
-        _work.Items.Remove(item);
-        NormalizeOrder(item.CategoryId);
+        ItemTree.Delete(View, item);
+        ItemTree.Normalize(View);
         MarkDirty();
         RefreshItems();
         if (ItemList.Items.Count > 0)
         {
-            ItemList.SelectedIndex = Math.Min(index, ItemList.Items.Count - 1);
+            ItemList.SelectedIndex = Math.Min(Math.Max(index, 0), ItemList.Items.Count - 1);
             UpdateItemButtons();
         }
     }
@@ -259,13 +440,14 @@ public partial class SettingsWindow : Window
     private void MoveItem(int delta)
     {
         var row = CurrentRow;
-        if (row == null) return;
-        NormalizeOrder(row.Item.CategoryId);
+        var cat = CurrentCategory;
+        if (row == null || cat == null) return;
 
-        var list = _work.Items.Where(i => i.CategoryId == row.Item.CategoryId).OrderBy(i => i.Order).ToList();
+        var list = ItemTree.Children(View, cat.Id, CurrentGroupId);
+        for (int n = 0; n < list.Count; n++) list[n].Order = n;
         int i0 = list.IndexOf(row.Item);
         int i1 = i0 + delta;
-        if (i1 < 0 || i1 >= list.Count) return;
+        if (i0 < 0 || i1 < 0 || i1 >= list.Count) return;
 
         (list[i0].Order, list[i1].Order) = (list[i1].Order, list[i0].Order);
         MarkDirty();
@@ -290,29 +472,14 @@ public partial class SettingsWindow : Window
         {
             if (!File.Exists(path) && !Directory.Exists(path)) continue;
             var item = ItemFactory.FromPath(path, cat.Id);
-            item.Order = NextOrder(cat.Id);
+            item.ParentId = CurrentGroupId;
+            item.Order = ItemTree.NextOrder(View, cat.Id, CurrentGroupId);
             _work.Items.Add(item);
             last = item;
         }
         if (last == null) return;
         MarkDirty();
         RefreshItems(last);
-    }
-
-    private void SelectCategory(string categoryId)
-    {
-        var target = CategoryList.Items.Cast<ListBoxItem>().FirstOrDefault(i => ((Category)i.Tag).Id == categoryId);
-        if (target != null && CategoryList.SelectedItem != target) CategoryList.SelectedItem = target;
-    }
-
-    private int NextOrder(string categoryId) =>
-        _work.Items.Where(i => i.CategoryId == categoryId).Select(i => i.Order + 1).DefaultIfEmpty(0).Max();
-
-    private void NormalizeOrder(string categoryId)
-    {
-        int n = 0;
-        foreach (var item in _work.Items.Where(i => i.CategoryId == categoryId).OrderBy(i => i.Order).ToList())
-            item.Order = n++;
     }
 
     // =====================================================================
@@ -623,11 +790,7 @@ public partial class SettingsWindow : Window
             Id = c.Id, Name = c.Name, Glyph = c.Glyph, Slot = c.Slot,
         }).ToList();
         next.Items = next.Items.Where(i => ids.Contains(i.CategoryId)).ToList();
-        foreach (var group in next.Items.GroupBy(i => i.CategoryId))
-        {
-            int n = 0;
-            foreach (var item in group.OrderBy(i => i.Order)) item.Order = n++;
-        }
+        ItemTree.Normalize(next); // 並び順の整理と、参照先が無くなったリンクの削除
 
         var error = _apply(next);
         if (error != null)

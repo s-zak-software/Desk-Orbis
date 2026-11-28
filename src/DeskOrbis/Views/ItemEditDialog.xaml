@@ -42,8 +42,8 @@
         <TextBlock Grid.Row="2" Text="名前" VerticalAlignment="Center" />
         <TextBox Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" x:Name="NameBox" Margin="0,0,0,10" />
 
-        <TextBlock Grid.Row="3" Text="カテゴリ" VerticalAlignment="Center" />
-        <ComboBox Grid.Row="3" Grid.Column="1" x:Name="CategoryBox" Width="220" HorizontalAlignment="Left"
+        <TextBlock Grid.Row="3" Text="場所" VerticalAlignment="Center" />
+        <ComboBox Grid.Row="3" Grid.Column="1" x:Name="CategoryBox" Width="320" HorizontalAlignment="Left"
                   Margin="0,0,0,10" />
 
         <TextBlock Grid.Row="4" x:Name="ArgsLabel" Text="起動引数" VerticalAlignment="Center" />

@@ -53,6 +53,8 @@ public static class ItemTypeText
         ItemType.File => "ファイル",
         ItemType.Folder => "フォルダ",
         ItemType.Url => "URL",
+        ItemType.Group => "グループ",
+        ItemType.Link => "リンク",
         _ => type.ToString(),
     };
 }

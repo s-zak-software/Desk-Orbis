@@ -26,6 +26,20 @@ public partial class CategoryEditDialog : Window
         Loaded += (_, _) => { NameBox.Focus(); NameBox.SelectAll(); };
     }
 
+    /// <summary>グループの追加・編集に使う（方向の代わりに置く場所を表示）。</summary>
+    public CategoryEditDialog(string title, string location, string? name, string? glyph)
+    {
+        InitializeComponent();
+        Title = title;
+        DirectionLabel.Text = "場所";
+        DirectionText.Text = location;
+        NameBox.Text = name ?? "";
+        _glyphBox = GlyphPicker.Create(string.IsNullOrEmpty(glyph) ? ItemTree.GroupGlyph : glyph);
+        _glyphBox.MinWidth = 200;
+        GlyphHost.Content = _glyphBox;
+        Loaded += (_, _) => { NameBox.Focus(); NameBox.SelectAll(); };
+    }
+
     private void Ok_Click(object sender, RoutedEventArgs e)
     {
         var name = NameBox.Text.Trim();

@@ -51,20 +51,37 @@ public enum ItemType
     File,
     Folder,
     Url,
+
+    /// <summary>グループ（カテゴリの中のフォルダ）。中身は ParentId でこのグループを指す項目。</summary>
+    Group,
+
+    /// <summary>リンク（別の場所にある項目への参照）。LinkTargetId の項目として起動する。</summary>
+    Link,
 }
 
 public sealed class LaunchItem
 {
     public string Id { get; set; } = "";
+
+    /// <summary>所属カテゴリ（グループの中の項目も、そのグループが属するカテゴリ）。</summary>
     public string CategoryId { get; set; } = "";
+
+    /// <summary>所属グループの Id。null ならカテゴリの直下。</summary>
+    public string? ParentId { get; set; }
+
     public string Name { get; set; } = "";
     public ItemType Type { get; set; }
 
-    /// <summary>パスまたはURL。環境変数（%USERPROFILE% など）を展開する。</summary>
+    /// <summary>パスまたはURL。環境変数（%USERPROFILE% など）を展開する。グループ・リンクでは使わない。</summary>
     public string Target { get; set; } = "";
+
+    /// <summary>リンクの参照先の項目 Id（Type = Link のとき）。</summary>
+    public string? LinkTargetId { get; set; }
 
     public string? Arguments { get; set; }
     public string? WorkingDirectory { get; set; }
+
+    /// <summary>グループのアイコン（Segoe Fluent Icons のグリフ文字）。</summary>
     public string? Icon { get; set; }
 
     /// <summary>"#RRGGBB" 形式。指定時は枠線色に使う。</summary>

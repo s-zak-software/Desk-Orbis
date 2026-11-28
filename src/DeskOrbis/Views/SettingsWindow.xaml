@@ -35,15 +35,25 @@
 
                     <DockPanel Grid.Column="2">
                         <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-                            <Button x:Name="AddItemButton" Content="追加" MinWidth="80" Click="AddItem_Click"
+                            <Button x:Name="AddItemButton" Content="追加" MinWidth="72" Click="AddItem_Click"
                                     Style="{DynamicResource AccentButtonStyle}" />
-                            <Button x:Name="EditItemButton" Content="編集" MinWidth="80" Margin="8,0,0,0" Click="EditItem_Click" />
-                            <Button x:Name="DeleteItemButton" Content="削除" MinWidth="80" Margin="8,0,0,0" Click="DeleteItem_Click" />
-                            <Button x:Name="MoveUpButton" Content="上へ" MinWidth="70" Margin="20,0,0,0" Click="MoveUp_Click" />
-                            <Button x:Name="MoveDownButton" Content="下へ" MinWidth="70" Margin="8,0,0,0" Click="MoveDown_Click" />
+                            <Button x:Name="AddGroupButton" Content="グループを追加" Margin="8,0,0,0" Click="AddGroup_Click" />
+                            <Button x:Name="AddLinkButton" Content="リンクを追加" Margin="8,0,0,0" Click="AddLink_Click" />
+                            <Button x:Name="EditItemButton" Content="編集" MinWidth="64" Margin="16,0,0,0" Click="EditItem_Click" />
+                            <Button x:Name="DeleteItemButton" Content="削除" MinWidth="64" Margin="8,0,0,0" Click="DeleteItem_Click" />
+                            <Button x:Name="MoveUpButton" Content="↑" MinWidth="40" Margin="16,0,0,0" Click="MoveUp_Click" ToolTip="1つ上へ" />
+                            <Button x:Name="MoveDownButton" Content="↓" MinWidth="40" Margin="8,0,0,0" Click="MoveDown_Click" ToolTip="1つ下へ" />
                         </WrapPanel>
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                            <Button x:Name="UpButton" DockPanel.Dock="Left" Click="Up_Click" Padding="10,4"
+                                    ToolTip="1つ外側のまとまりへ（Backspace）">
+                                <TextBlock Text="&#xE72B;  上へ" FontFamily="Segoe Fluent Icons, Yu Gothic UI" />
+                            </Button>
+                            <TextBlock x:Name="PathText" VerticalAlignment="Center" Margin="12,0,0,0" FontWeight="SemiBold"
+                                       TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
                         <TextBlock DockPanel.Dock="Bottom" Opacity="0.6" Margin="2,8,0,0" TextWrapping="Wrap"
-                                   Text="ファイル・フォルダ・ショートカットを一覧にドラッグ＆ドロップしても登録できます。並び順はリングの1件目から時計回りの順番です。" />
+                                   Text="グループはダブルクリック（Enter）で中に入れます。リンクは別の場所にある項目への参照で、元を直すと反映されます。ファイルやショートカットをドラッグ＆ドロップしても登録できます。並び順はリングの1件目から時計回りの順番です。" />
                         <ListView x:Name="ItemList" AllowDrop="True" SelectionMode="Single"
                                   DragOver="ItemList_DragOver" Drop="ItemList_Drop"
                                   MouseDoubleClick="ItemList_MouseDoubleClick"

@@ -16,7 +16,10 @@ public partial class ItemEditDialog : Window
 
     public LaunchItem Result { get; private set; } = new();
 
-    public ItemEditDialog(LaunchItem? existing, IReadOnlyList<Category> categories, string defaultCategoryId)
+    /// <param name="containers">置ける場所（カテゴリ直下とグループ）。</param>
+    /// <param name="defaultCategoryId">初期の場所（カテゴリ）。</param>
+    /// <param name="defaultGroupId">初期の場所（グループ。null ならカテゴリ直下）。</param>
+    public ItemEditDialog(LaunchItem? existing, IReadOnlyList<Container> containers, string defaultCategoryId, string? defaultGroupId)
     {
         InitializeComponent();
         _existing = existing;
@@ -25,14 +28,15 @@ public partial class ItemEditDialog : Window
         foreach (var type in new[] { ItemType.App, ItemType.File, ItemType.Folder, ItemType.Url })
             TypeBox.Items.Add(new ComboBoxItem { Content = ItemTypeText.Of(type), Tag = type });
 
-        foreach (var cat in categories)
-            CategoryBox.Items.Add(new ComboBoxItem { Content = cat.Name, Tag = cat.Id });
+        foreach (var c in containers)
+            CategoryBox.Items.Add(new ComboBoxItem { Content = c.Label, Tag = c });
 
         var type0 = existing?.Type ?? ItemType.App;
         TypeBox.SelectedItem = TypeBox.Items.Cast<ComboBoxItem>().First(i => (ItemType)i.Tag == type0);
 
-        var catId = existing?.CategoryId ?? defaultCategoryId;
-        CategoryBox.SelectedItem = CategoryBox.Items.Cast<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == catId)
+        CategoryBox.SelectedItem = CategoryBox.Items.Cast<ComboBoxItem>()
+                                       .FirstOrDefault(i => i.Tag is Container c && c.CategoryId == defaultCategoryId && c.GroupId == defaultGroupId)
+                                   ?? CategoryBox.Items.Cast<ComboBoxItem>().FirstOrDefault(i => i.Tag is Container c && c.CategoryId == defaultCategoryId)
                                    ?? CategoryBox.Items.Cast<ComboBoxItem>().FirstOrDefault();
 
         NameBox.Text = existing?.Name ?? "";
@@ -119,7 +123,7 @@ public partial class ItemEditDialog : Window
         string? error = null;
         if (target.Length == 0) error = $"{TargetLabel.Text}を入力してください。";
         else if (name.Length == 0) error = "名前を入力してください。";
-        else if (CategoryBox.SelectedItem == null) error = "カテゴリを選択してください。";
+        else if (CategoryBox.SelectedItem == null) error = "場所を選択してください。";
         else if (type == ItemType.Url &&
                  (!Uri.TryCreate(target, UriKind.Absolute, out var uri) ||
                   (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)))
@@ -135,10 +139,12 @@ public partial class ItemEditDialog : Window
         }
 
         bool isApp = type == ItemType.App;
+        var container = (Container)((ComboBoxItem)CategoryBox.SelectedItem!).Tag;
         Result = new LaunchItem
         {
             Id = _existing?.Id ?? "",
-            CategoryId = (string)((ComboBoxItem)CategoryBox.SelectedItem!).Tag,
+            CategoryId = container.CategoryId,
+            ParentId = container.GroupId,
             Name = name,
             Type = type,
             Target = target,

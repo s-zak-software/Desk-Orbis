@@ -6,7 +6,8 @@ using DeskOrbis.Models;
 
 namespace DeskOrbis.Services;
 
-public sealed record SearchResult(LaunchItem Item, Category Category, int Score);
+/// <param name="Location">項目のある場所（例: 仕事 › 日常業務）。</param>
+public sealed record SearchResult(LaunchItem Item, Category Category, string Location, int Score);
 
 /// <summary>
 /// 登録項目の検索（F10）。名前・パス（URL）・カテゴリ名を対象に、
@@ -28,12 +29,14 @@ public static class ItemSearch
 
         foreach (var item in settings.Items)
         {
-            if (!item.Enabled || !categories.TryGetValue(item.CategoryId, out var category)) continue;
+            // グループそのものとリンク（参照先と重複する）は対象外
+            if (!item.Enabled || !ItemTree.IsLaunchable(item) || !categories.TryGetValue(item.CategoryId, out var category)) continue;
 
+            var location = ItemTree.LocationLabel(settings, item);
             int score = 0;
             foreach (var term in terms)
             {
-                int s = ScoreTerm(item, category, term);
+                int s = ScoreTerm(item, location, term);
                 if (s == 0)
                 {
                     score = 0;
@@ -41,7 +44,7 @@ public static class ItemSearch
                 }
                 score += s;
             }
-            if (score > 0) results.Add(new SearchResult(item, category, score));
+            if (score > 0) results.Add(new SearchResult(item, category, location, score));
         }
 
         return results
@@ -51,13 +54,13 @@ public static class ItemSearch
             .ToList();
     }
 
-    /// <summary>名前の先頭一致 ＞ 名前の部分一致 ＞ カテゴリ名 ＞ パス・URL。一致しなければ 0。</summary>
-    private static int ScoreTerm(LaunchItem item, Category category, string term)
+    /// <summary>名前の先頭一致 ＞ 名前の部分一致 ＞ 場所（カテゴリ名・グループ名） ＞ パス・URL。一致しなければ 0。</summary>
+    private static int ScoreTerm(LaunchItem item, string location, string term)
     {
         int i = Compare.IndexOf(item.Name, term, Options);
         if (i == 0) return 100;
         if (i > 0) return 60;
-        if (Compare.IndexOf(category.Name, term, Options) >= 0) return 30;
+        if (Compare.IndexOf(location, term, Options) >= 0) return 30;
         if (Compare.IndexOf(item.Target ?? "", term, Options) >= 0) return 20;
         return 0;
     }
