@@ -86,6 +86,8 @@ public partial class SettingsWindow : Window
         UpdateHoverDelayUi();
         SettingsPathText.Text = settingsPath;
         HistoryCheck.IsChecked = work.HistoryEnabled;
+        ShowRecentCheck.IsChecked = work.ShowRecent;
+        UpdateHistoryUi();
         UpdateHistoryCount();
         BuildDiscColorPresets();
         DiscColorBox.Text = AppearancePresets.Normalize(work.DiscColor) ?? AppearancePresets.DefaultDiscColor;
@@ -112,7 +114,8 @@ public partial class SettingsWindow : Window
 
         AnimationCheck.Click += (_, _) => MarkDirty();
         AutoStartCheck.Click += (_, _) => MarkDirty();
-        HistoryCheck.Click += (_, _) => MarkDirty();
+        HistoryCheck.Click += (_, _) => { UpdateHistoryUi(); MarkDirty(); };
+        ShowRecentCheck.Click += (_, _) => MarkDirty();
         StarCheck.Click += (_, _) => MarkDirty();
         HoverCheck.Click += (_, _) => { UpdateHoverDelayUi(); MarkDirty(); };
         UpdateItemButtons();
@@ -831,6 +834,9 @@ public partial class SettingsWindow : Window
     }
 
     /// <summary>履歴の消去は保存を待たずにすぐ行う（取り消せないため確認する）。</summary>
+    /// <summary>記録しないときは「表示する」も選べないようにする。</summary>
+    private void UpdateHistoryUi() => ShowRecentCheck.IsEnabled = HistoryCheck.IsChecked == true;
+
     private void ClearHistory_Click(object sender, RoutedEventArgs e)
     {
         var answer = MessageBox.Show(this, "起動の履歴をすべて消去しますか？\n（登録した項目は消えません）", "履歴の消去",
@@ -902,6 +908,7 @@ public partial class SettingsWindow : Window
         next.HoverExpand = HoverCheck.IsChecked == true;
         next.HoverDelayMs = (int)HoverDelaySlider.Value;
         next.HistoryEnabled = HistoryCheck.IsChecked == true;
+        next.ShowRecent = ShowRecentCheck.IsChecked == true;
         next.DiscColor = AppearancePresets.Normalize(DiscColorBox.Text) ?? _work.DiscColor;
         next.DiscOpacity = (int)DiscOpacitySlider.Value;
         next.StarEffect = StarCheck.IsChecked == true;

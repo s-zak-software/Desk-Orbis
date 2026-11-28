@@ -292,6 +292,7 @@ public partial class OrbitWindow : Window
 
     public void Open()
     {
+        CancelDrag();
         ClearFx();
         _effectPlaying = false;
         ResetSearch();
@@ -345,6 +346,7 @@ public partial class OrbitWindow : Window
     public void CloseMenu()
     {
         if (!IsVisible || HoldOpen) return;
+        CancelDrag();
         CancelHover();
         HideMessage();
         ShowPointer();
@@ -557,6 +559,7 @@ public partial class OrbitWindow : Window
         Root.Children.Add(_trail);
 
         InitEffects();
+        InitDrag();
         Root.Children.Add(_message);
     }
 
@@ -631,11 +634,11 @@ public partial class OrbitWindow : Window
         var node = new CategoryNode { Category = cat, Slot = slot, Shell = shell, Glyph = glyph, Label = label };
         shell.MouseEnter += (_, _) => ApplyCategoryStyle(node);
         shell.MouseLeave += (_, _) => ApplyCategoryStyle(node);
-        OnClick(shell, () =>
+        OnClickOrDrag(shell, () =>
         {
             CancelHover();
             SelectCategory(node);
-        });
+        }, node);
         ApplyCategoryStyle(node);
         return node;
     }
@@ -784,7 +787,7 @@ public partial class OrbitWindow : Window
             };
             shell.MouseEnter += (_, _) => ApplyItemStyle(node);
             shell.MouseLeave += (_, _) => ApplyItemStyle(node);
-            OnClick(shell, () => ActivateNode(node));
+            OnClickOrDrag(shell, () => ActivateNode(node), node);
             ApplyItemStyle(node);
 
             _items.Add(node);
@@ -992,7 +995,7 @@ public partial class OrbitWindow : Window
             };
             shell.MouseEnter += (_, _) => ApplyInnerStyle(node);
             shell.MouseLeave += (_, _) => ApplyInnerStyle(node);
-            OnClick(shell, () => OnInnerNodeClick(node));
+            OnClickOrDrag(shell, () => OnInnerNodeClick(node), node);
             _innerNodes.Add(node);
             _innerItemsLayer.Children.Add(shell);
         }
@@ -1552,6 +1555,13 @@ public partial class OrbitWindow : Window
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
+        // ドラッグ中は Esc で取り消すだけ（ほかのキーは無視）
+        if (_drag != null)
+        {
+            if (e.Key == Key.Escape) CancelDrag();
+            e.Handled = true;
+            return;
+        }
         // 検索中のキー操作は検索パネルが扱う。検索欄にフォーカスが無いときも Esc で閉じられるようにする
         if (_searchActive)
         {
@@ -1707,6 +1717,7 @@ public partial class OrbitWindow : Window
         if (_selected == null || _items.Count <= 1) return;
         RotateOuter(e.Delta < 0 ? 1 : -1);
         e.Handled = true;
+        if (_drag != null) UpdateDrag(e.GetPosition(Root)); // ドラッグ中に回して、隠れていた位置へも置ける
     }
 
     /// <summary>
@@ -1720,6 +1731,7 @@ public partial class OrbitWindow : Window
         _lastMouse = p;
         ShowPointer();
         if (_searchActive) return; // リングは隠れているのでホバー展開しない
+        if (HandleDragMove(e.GetPosition(Root)) || _press != null) return; // 押している間・ドラッグ中はホバー展開しない
 
         var rootPos = e.GetPosition(Root);
         double hx = rootPos.X - Center, hy = rootPos.Y - Center;
@@ -1764,6 +1776,7 @@ public partial class OrbitWindow : Window
     private void CommitHover()
     {
         _hoverTimer.Stop();
+        if (_press != null || _drag != null) return;
         if (_hoverOuter != null)
         {
             var outer = _hoverOuter;
@@ -1876,7 +1889,7 @@ public partial class OrbitWindow : Window
     private IReadOnlyList<RecentItem> RecentItems()
     {
         var settings = _getSettings();
-        if (!settings.HistoryEnabled) return Array.Empty<RecentItem>();
+        if (!settings.HistoryEnabled || !settings.ShowRecent) return Array.Empty<RecentItem>();
 
         var items = settings.Items.Where(i => i.Enabled && ItemTree.IsLaunchable(i)).ToDictionary(i => i.Id);
         var categories = settings.Categories.ToDictionary(c => c.Id);
@@ -1934,7 +1947,7 @@ public partial class OrbitWindow : Window
     private void OnPreviewMouseRightButtonUp(object sender, MouseButtonEventArgs e)
     {
         e.Handled = true;
-        if (_searchActive) return;
+        if (_searchActive || _drag != null) return;
         CancelHover();
         var p = e.GetPosition(Root);
 

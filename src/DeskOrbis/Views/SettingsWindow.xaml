@@ -141,8 +141,12 @@
                                    Text="項目を起動するとき、メニューが閉じる前に約0.4秒の演出を入れます（起動は同時に始まるので、アプリの立ち上がりは遅くなりません）。「アニメーションを有効にする」がオフのときは演出なしで閉じます。" />
 
                         <TextBlock Text="履歴" FontWeight="SemiBold" FontSize="15" Margin="0,28,0,0" />
-                        <CheckBox x:Name="HistoryCheck" Content="起動した項目を履歴に記録する（検索欄に「最近使った項目」として表示）"
+                        <CheckBox x:Name="HistoryCheck" Content="起動した項目を履歴に記録する"
                                   Margin="0,8,0,0" />
+                        <CheckBox x:Name="ShowRecentCheck" Content="検索欄に「最近使った項目」を表示する"
+                                  Margin="28,6,0,0" />
+                        <TextBlock TextWrapping="Wrap" Opacity="0.7" Margin="56,2,0,0"
+                                   Text="オフにすると、記録は続けたまま一覧には表示しません（画面を人に見られる場面などに）。履歴は PC の中にだけ保存され、ブラウザの閲覧履歴は読み取りません。" />
                         <StackPanel Orientation="Horizontal" Margin="28,8,0,0">
                             <Button x:Name="ClearHistoryButton" Content="履歴を消去" MinWidth="110" Click="ClearHistory_Click" />
                             <TextBlock x:Name="HistoryCountText" VerticalAlignment="Center" Margin="12,0,0,0" Opacity="0.7" />

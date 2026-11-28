@@ -24,6 +24,11 @@ public sealed class AppSettings
     /// <summary>起動した項目を履歴に記録し、検索欄の初期表示に出す。</summary>
     public bool HistoryEnabled { get; set; } = true;
 
+    /// <summary>
+    /// 検索欄に「最近使った項目」を表示する。オフでも記録は続ける（人に画面を見られる場面向け）。
+    /// </summary>
+    public bool ShowRecent { get; set; } = true;
+
     /// <summary>円（背景）の色 "#RRGGBB"。</summary>
     public string DiscColor { get; set; } = AppearancePresets.DefaultDiscColor;
 

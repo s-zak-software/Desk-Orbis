@@ -171,6 +171,72 @@ public static class ItemTree
         }
     }
 
+    /// <summary>移動できない理由。Short はドラッグ中の短い表示用。</summary>
+    public sealed record MoveError(string Message, string Short);
+
+    /// <summary>項目をまとまり（カテゴリ直下・グループ）へ移せるか。移せるなら null。</summary>
+    public static MoveError? CheckMove(AppSettings s, LaunchItem item, string categoryId, string? groupId)
+    {
+        var self = s.Items.FirstOrDefault(i => i.Id == item.Id);
+        if (self == null) return new MoveError("項目が見つかりません。", "移動できません");
+        if (!s.Categories.Any(c => c.Id == categoryId)) return new MoveError("移動先のカテゴリが見つかりません。", "移動できません");
+
+        if (self.Type == ItemType.Group)
+        {
+            if (groupId != null && (groupId == self.Id || Descendants(s, self).Any(d => d.Id == groupId)))
+                return new MoveError("グループを、そのグループ自身の中へは移動できません。", "自分の中へは移せません");
+            if (Depth(s, groupId) + Height(s, self) > MaxGroupDepth)
+                return new MoveError(GroupDepthMessage, $"グループは {MaxGroupDepth} 段までです");
+        }
+        else
+        {
+            bool sameContainer = self.CategoryId == categoryId && self.ParentId == groupId;
+            var launchId = self.Type == ItemType.Link ? self.LinkTargetId : self.Id;
+            if (!sameContainer && Children(s, categoryId, groupId).Any(i =>
+                    i.Id != self.Id && (i.Id == launchId || (i.Type == ItemType.Link && i.LinkTargetId == launchId))))
+            {
+                var name = Resolve(s, self)?.Name ?? self.Name;
+                return new MoveError($"移動先には、すでに「{name}」があります。", "すでにあります");
+            }
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// 項目をまとまりへ移し、afterId の後ろ（または beforeId の前、どちらも無ければ末尾）に並べる。
+    /// グループを別のカテゴリへ移すときは中身も一緒に移す。
+    /// </summary>
+    public static MoveError? Move(AppSettings s, string itemId, string categoryId, string? groupId, string? afterId = null, string? beforeId = null)
+    {
+        var item = s.Items.FirstOrDefault(i => i.Id == itemId);
+        if (item == null) return new MoveError("項目が見つかりません。", "移動できません");
+        var error = CheckMove(s, item, categoryId, groupId);
+        if (error != null) return error;
+
+        if (item.Type == ItemType.Group && item.CategoryId != categoryId)
+            foreach (var d in Descendants(s, item)) d.CategoryId = categoryId;
+
+        var siblings = Children(s, categoryId, groupId).Where(i => i.Id != item.Id).ToList();
+        int index = siblings.Count;
+        if (afterId != null && siblings.FindIndex(i => i.Id == afterId) is var a and >= 0) index = a + 1;
+        else if (beforeId != null && siblings.FindIndex(i => i.Id == beforeId) is var b and >= 0) index = b;
+
+        item.CategoryId = categoryId;
+        item.ParentId = groupId;
+        siblings.Insert(index, item);
+        for (int n = 0; n < siblings.Count; n++) siblings[n].Order = n;
+        return null;
+    }
+
+    /// <summary>グループの高さ（中にグループが無ければ 1）。</summary>
+    private static int Height(AppSettings s, LaunchItem group)
+    {
+        int max = 0;
+        foreach (var child in s.Items.Where(i => i.ParentId == group.Id && i.CategoryId == group.CategoryId && i.Type == ItemType.Group && i.Id != group.Id))
+            max = Math.Max(max, Height(s, child));
+        return max + 1;
+    }
+
     public static int NextOrder(AppSettings s, string categoryId, string? groupId) =>
         Children(s, categoryId, groupId).Select(i => i.Order + 1).DefaultIfEmpty(0).Max();
 
