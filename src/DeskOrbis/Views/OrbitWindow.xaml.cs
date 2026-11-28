@@ -72,7 +72,10 @@ public partial class OrbitWindow : Window
     private static readonly SolidColorBrush ErrorText = MakeBrush("#FFFFB4AB");
     private static readonly SolidColorBrush InfoFill = MakeBrush("#F0222A36");
     private static readonly SolidColorBrush GroupStroke = MakeBrush("#995AB0FF");
-    private static readonly SolidColorBrush SpokeStroke = MakeBrush("#805AB0FF");
+    private static readonly SolidColorBrush SpokeStroke = MakeBrush("#405AB0FF");      // 線の下地（薄く）
+    private static readonly SolidColorBrush SpokeFlowStroke = MakeBrush("#D08CCBFF");  // 流れる光の粒
+    private const double SpokeDashPeriod = 5;      // 粒の間隔（線の太さの倍数）
+    private const double SpokeFlowMs = 450;        // 粒が1間隔ぶん進む時間
     private static readonly SolidColorBrush TrailFill = MakeBrush("#F0222731");
     private static readonly FontFamily IconFont = new("Segoe Fluent Icons, Segoe MDL2 Assets");
     private static readonly DropShadowEffect FocusGlow = MakeGlow();
@@ -186,7 +189,9 @@ public partial class OrbitWindow : Window
     private readonly ScaleTransform _innerLayerScale = new(1, 1, 0, 0);
 
     // ---- つながりの線と軌跡（案B） ----
-    private readonly Polyline _spoke = new();
+    private readonly Canvas _spoke = new();          // つながりの線（下地＋流れる粒）
+    private readonly Line _spokeBase = new();
+    private readonly Line _spokeFlow = new();
     private readonly Border _trail = new();
     private readonly StackPanel _trailItems = new() { Orientation = Orientation.Horizontal };
     private bool _renderingHooked;
@@ -313,6 +318,7 @@ public partial class OrbitWindow : Window
         _lastMouse = CursorInWindow();
         _hubHover = false; // 開いた直後はポインターを中央に移しただけなので、ホバー扱いしない
 
+        StartSpokeFlow();
         if (AnimationEnabled)
         {
             Animate(Root, OpacityProperty, 0, 1);
@@ -333,6 +339,7 @@ public partial class OrbitWindow : Window
         CancelHover();
         HideMessage();
         ShowPointer();
+        StopSpokeFlow();
         Hide();
     }
 
@@ -413,9 +420,17 @@ public partial class OrbitWindow : Window
         Root.Children.Add(_innerRing);
 
         // ハブ → 選んだ項目 → 外周の中心 を結ぶ線（親子関係を見せる）
-        _spoke.Stroke = SpokeStroke;
-        _spoke.StrokeThickness = 2;
-        _spoke.StrokeLineJoin = PenLineJoin.Round;
+        // 中央から外へまっすぐ伸びる1本の線。薄い下地の上を、光の粒が内側から外側へ流れる
+        _spokeBase.Stroke = SpokeStroke;
+        _spokeBase.StrokeThickness = 2;
+        _spokeBase.StrokeStartLineCap = PenLineCap.Round;
+        _spokeBase.StrokeEndLineCap = PenLineCap.Round;
+        _spokeFlow.Stroke = SpokeFlowStroke;
+        _spokeFlow.StrokeThickness = 3;
+        _spokeFlow.StrokeDashArray = new DoubleCollection { 0, SpokeDashPeriod };
+        _spokeFlow.StrokeDashCap = PenLineCap.Round;
+        _spoke.Children.Add(_spokeBase);
+        _spoke.Children.Add(_spokeFlow);
         _spoke.IsHitTestVisible = false;
         _spoke.Visibility = Visibility.Collapsed;
         Root.Children.Add(_spoke);
@@ -2491,7 +2506,10 @@ public partial class OrbitWindow : Window
     // つながりの線と軌跡（案B）
     // =====================================================================
 
-    /// <summary>ハブ → 選んだ項目（内側） → 外周の中心 を線で結ぶ。</summary>
+    /// <summary>
+    /// ハブから、内側で選んでいる項目の向きへまっすぐ線を引く（外周の中身があれば外周まで）。
+    /// 終点を外周の項目そのものではなく「同じ向きの外周の位置」にするので、リングを回しても折れ曲がらない。
+    /// </summary>
     private void UpdateSpoke()
     {
         if (_selected == null || _searchActive)
@@ -2500,7 +2518,7 @@ public partial class OrbitWindow : Window
             return;
         }
 
-        Point inner;
+        double angle;
         if (InGroupMode)
         {
             if (InnerSelectedNode is not { } sel)
@@ -2508,26 +2526,51 @@ public partial class OrbitWindow : Window
                 _spoke.Visibility = Visibility.Collapsed;
                 return;
             }
-            inner = ShellCenter(sel.Shell, CategoryRadius);
+            angle = InnerNodeAngle(sel);
         }
         else
         {
-            var (x, y) = Polar(InnerRadius, _selected.Slot * SlotAngle + _innerRotation);
-            inner = new Point(x, y);
+            angle = _selected.Slot * SlotAngle + _innerRotation;
         }
 
-        double dx = inner.X - Center, dy = inner.Y - Center;
-        double len = Math.Sqrt(dx * dx + dy * dy);
-        if (len < 1)
+        // 外周の中身があれば外周まで。階層を移る動きの間は、外周の動きに合わせて伸び縮みする
+        double end = InnerRadius;
+        if (OuterHasContainer && _items.Count > 0)
+            end = _transition is Transition.Enter or Transition.Back
+                ? Lerp(InnerRadius, OuterRadius, _transProgress)
+                : OuterRadius;
+
+        var (x1, y1) = Polar(HubRadius, angle);
+        var (x2, y2) = Polar(end, angle);
+        foreach (var line in new[] { _spokeBase, _spokeFlow })
         {
-            _spoke.Visibility = Visibility.Collapsed;
+            line.X1 = x1;
+            line.Y1 = y1;
+            line.X2 = x2;
+            line.Y2 = y2;
+        }
+        _spoke.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>線の上の光の粒を、内側から外側へ流し続ける（アニメーションがオフなら止めておく）。</summary>
+    private void StartSpokeFlow()
+    {
+        if (!AnimationEnabled)
+        {
+            StopSpokeFlow();
             return;
         }
-        var points = new PointCollection { new(Center + dx / len * HubRadius, Center + dy / len * HubRadius), inner };
-        if (FocusedNode is { } focused && focused.Shell.Opacity > 0.05)
-            points.Add(ShellCenter(focused.Shell, ItemRadius));
-        _spoke.Points = points;
-        _spoke.Visibility = Visibility.Visible;
+        var flow = new DoubleAnimation(0, -SpokeDashPeriod, new Duration(TimeSpan.FromMilliseconds(SpokeFlowMs)))
+        {
+            RepeatBehavior = RepeatBehavior.Forever,
+        };
+        _spokeFlow.BeginAnimation(Shape.StrokeDashOffsetProperty, flow);
+    }
+
+    private void StopSpokeFlow()
+    {
+        _spokeFlow.BeginAnimation(Shape.StrokeDashOffsetProperty, null);
+        _spokeFlow.StrokeDashOffset = 0;
     }
 
     /// <summary>
