@@ -20,6 +20,9 @@ public partial class OrbitWindow
     private const double LaunchFadeMs = 140;
 
     private readonly Canvas _fxLayer = new() { IsHitTestVisible = false };
+    // 演出を描く先。通常は画面いっぱいの透明なウィンドウ（円の外まで欠けずに描ける）
+    private Panel _fxTarget = null!;
+    private EffectOverlayWindow? _effectOverlay;
     private bool _effectPlaying;
     // 流れ星で飛ばしているリングの項目（元の場所へ戻せるよう記録）
     private (Border Shell, Panel Parent, int Index, double Left, double Top)? _fxMoved;
@@ -60,8 +63,8 @@ public partial class OrbitWindow
         if (source.RenderTransform is ScaleTransform st0 && !st0.IsFrozen) _fxSourceScale = (st0, st0.ScaleX, st0.ScaleY);
         switch (effect)
         {
-            case LaunchEffect.Shine: Shine(center, source); break;
-            case LaunchEffect.Supernova: Supernova(center, source); break;
+            case LaunchEffect.Shine: Shine(BeginOverlay(center), source); break;
+            case LaunchEffect.Supernova: Supernova(BeginOverlay(center), source); break;
             case LaunchEffect.ShootingStar: ShootingStar(center, source); break;
         }
 
@@ -69,6 +72,19 @@ public partial class OrbitWindow
         Root.BeginAnimation(OpacityProperty, Anim(1, 0, LaunchFadeMs, LaunchEffectMs - LaunchFadeMs, new QuadraticEase()));
         _effectPlaying = true;
         return Task.Delay(TimeSpan.FromMilliseconds(LaunchEffectMs));
+    }
+
+    /// <summary>
+    /// 画面いっぱいの透明なウィンドウを演出の描き先にする。メニュー上の位置を、そのウィンドウ内の位置に直して返す。
+    /// </summary>
+    private Point BeginOverlay(Point rootPoint)
+    {
+        var screen = Root.PointToScreen(rootPoint);
+        var monitor = NativeMethods.MonitorFromPoint(
+            new NativeMethods.POINT { X = (int)screen.X, Y = (int)screen.Y }, NativeMethods.MONITOR_DEFAULTTONEAREST);
+        _effectOverlay ??= new EffectOverlayWindow();
+        _fxTarget = _effectOverlay.BeginEffect(monitor, screen, LaunchEffectMs + 40, out var local);
+        return local;
     }
 
     /// <summary>演出を取り消す（起動に失敗したときなど）。メニューの表示も元に戻す。</summary>
@@ -85,7 +101,7 @@ public partial class OrbitWindow
     /// </summary>
     private void ClearFx(bool restore = false)
     {
-        _starOverlay?.Stop();
+        _effectOverlay?.Stop();
         if (_fxMoved is { } moved)
         {
             if (moved.Shell.Parent is Panel current) current.Children.Remove(moved.Shell);
@@ -139,7 +155,7 @@ public partial class OrbitWindow
         var rotate = new RotateTransform(0, 70, 70);
         glint.RenderTransform = new TransformGroup { Children = { scale, rotate } };
         Place(glint, c.X - 70, c.Y - 70);
-        _fxLayer.Children.Add(glint);
+        _fxTarget.Children.Add(glint);
         scale.BeginAnimation(ScaleTransform.ScaleXProperty, Anim(0.2, 1.2, d * 0.6));
         scale.BeginAnimation(ScaleTransform.ScaleYProperty, Anim(0.2, 1.2, d * 0.6));
         rotate.BeginAnimation(RotateTransform.AngleProperty, Anim(0, 45, d));
@@ -199,10 +215,9 @@ public partial class OrbitWindow
 
     // =====================================================================
     // 流れ星: アイコンが光の尾を引きながら、つながりの線の向きのまま、まっすぐ画面の端まで飛んでいく。
-    // 円形のメニューの外まで飛ばすため、画面いっぱいの透明なウィンドウ（StarOverlayWindow）に描く。
+    // 円形のメニューの外まで飛ばすため、画面いっぱいの透明なウィンドウ（EffectOverlayWindow）に描く。
     // =====================================================================
     private const double ShootingStarMs = 650;   // メニューが閉じた後も、画面の端まで飛び続ける
-    private StarOverlayWindow? _starOverlay;
 
     private void ShootingStar(Point c, FrameworkElement source)
     {
@@ -228,8 +243,8 @@ public partial class OrbitWindow
         var screenStart = Root.PointToScreen(c);
         var monitor = NativeMethods.MonitorFromPoint(
             new NativeMethods.POINT { X = (int)screenStart.X, Y = (int)screenStart.Y }, NativeMethods.MONITOR_DEFAULTTONEAREST);
-        _starOverlay ??= new StarOverlayWindow();
-        _starOverlay.Play(monitor, screenStart, direction, icon, w, h, ShootingStarMs);
+        _effectOverlay ??= new EffectOverlayWindow();
+        _effectOverlay.Play(monitor, screenStart, direction, icon, w, h, ShootingStarMs);
     }
 
     /// <summary>検索の一覧のアイコン（画像または記号の文字）の複製。</summary>
@@ -321,7 +336,7 @@ public partial class OrbitWindow
     private void AddCentered(FrameworkElement e, Point c, double radius)
     {
         Place(e, c.X - radius, c.Y - radius);
-        _fxLayer.Children.Add(e);
+        _fxTarget.Children.Add(e);
     }
 
     private static void ScaleAnim(FrameworkElement e, double from, double to, double ms, double beginMs = 0)

@@ -10,11 +10,11 @@ using System.Windows.Shapes;
 namespace DeskOrbis.Views;
 
 /// <summary>
-/// 流れ星の演出専用の、画面いっぱいの透明なウィンドウ。
-/// 円形のメニューの外（モニターの端）まで飛ばすために使う。
+/// 起動するときの演出を描く、画面いっぱいの透明なウィンドウ。
+/// 円形のメニューの外まで、光の輪や星くず・流れ星を欠けずに描くために使う。
 /// マウスは素通り（クリックスルー）、フォーカスを奪わない、タスクバーにも出ない。
 /// </summary>
-internal sealed class StarOverlayWindow : Window
+internal sealed class EffectOverlayWindow : Window
 {
     private readonly Canvas _canvas = new();
     private readonly Stopwatch _clock = new();
@@ -22,7 +22,7 @@ internal sealed class StarOverlayWindow : Window
     private double _durationMs;
     private bool _hooked;
 
-    public StarOverlayWindow()
+    public EffectOverlayWindow()
     {
         Title = "Desk-Orbis effect";
         WindowStyle = WindowStyle.None;
@@ -56,19 +56,7 @@ internal sealed class StarOverlayWindow : Window
     public void Play(IntPtr monitor, Point startScreenPx, Vector direction, FrameworkElement? icon, double iconWidth, double iconHeight, double durationMs)
     {
         Stop();
-
-        // モニター全体に重ねる（タスクバーの上も含めて端まで飛ばす）
-        var hwnd = new WindowInteropHelper(this).EnsureHandle();
-        var info = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
-        GetMonitorInfo(monitor, ref info);
-        var rc = info.rcMonitor;
-        SetWindowPos(hwnd, HWND_TOPMOST, rc.Left, rc.Top, rc.Right - rc.Left, rc.Bottom - rc.Top, SWP_NOACTIVATE);
-        Show();
-        SetWindowPos(hwnd, HWND_TOPMOST, rc.Left, rc.Top, rc.Right - rc.Left, rc.Bottom - rc.Top, SWP_NOACTIVATE);
-
-        var dpi = VisualTreeHelper.GetDpi(this);
-        double width = (rc.Right - rc.Left) / dpi.DpiScaleX;
-        double height = (rc.Bottom - rc.Top) / dpi.DpiScaleY;
+        var (width, height) = ShowOnMonitor(monitor);
         var start = PointFromScreen(startScreenPx);
 
         if (direction.Length < 0.001) direction = new Vector(0.7, -0.7);
@@ -161,6 +149,41 @@ internal sealed class StarOverlayWindow : Window
             CompositionTarget.Rendering += OnRendering;
             _hooked = true;
         }
+    }
+
+    /// <summary>
+    /// 光の輪や星くずなど、決まった長さの演出を描き始める。描く先の Canvas と、
+    /// 指定した画面上の位置がこのウィンドウ内のどこになるかを返す。durationMs 後に自動で片付ける。
+    /// </summary>
+    public Canvas BeginEffect(IntPtr monitor, Point screenPx, double durationMs, out Point local)
+    {
+        Stop();
+        ShowOnMonitor(monitor);
+        local = PointFromScreen(screenPx);
+        _frame = _ => { };   // 描画は呼び出し側のアニメーションに任せ、ここでは終了の判定だけ行う
+        _durationMs = durationMs;
+        _clock.Restart();
+        if (!_hooked)
+        {
+            CompositionTarget.Rendering += OnRendering;
+            _hooked = true;
+        }
+        return _canvas;
+    }
+
+    /// <summary>モニター全体に重ねて表示する（タスクバーの上も含めて端まで）。DIP での幅と高さを返す。</summary>
+    private (double Width, double Height) ShowOnMonitor(IntPtr monitor)
+    {
+        var hwnd = new WindowInteropHelper(this).EnsureHandle();
+        var info = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+        GetMonitorInfo(monitor, ref info);
+        var rc = info.rcMonitor;
+        SetWindowPos(hwnd, HWND_TOPMOST, rc.Left, rc.Top, rc.Right - rc.Left, rc.Bottom - rc.Top, SWP_NOACTIVATE);
+        Show();
+        // DPI の異なるモニターへ移ると WPF が大きさを直すため、もう一度合わせる
+        SetWindowPos(hwnd, HWND_TOPMOST, rc.Left, rc.Top, rc.Right - rc.Left, rc.Bottom - rc.Top, SWP_NOACTIVATE);
+        var dpi = VisualTreeHelper.GetDpi(this);
+        return ((rc.Right - rc.Left) / dpi.DpiScaleX, (rc.Bottom - rc.Top) / dpi.DpiScaleY);
     }
 
     /// <summary>演出を止めて片付ける（移してきたアイコンもここから外す）。</summary>
