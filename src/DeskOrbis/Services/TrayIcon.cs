@@ -15,6 +15,25 @@ public sealed class TrayIcon : IDisposable
         menu.Items.Add("メニューを表示", null, (_, _) => show());
         menu.Items.Add("設定...", null, (_, _) => openSettings());
         menu.Items.Add(new Forms.ToolStripSeparator());
+
+        // 状態はタスクマネージャーからも変わるため、開くたびにレジストリから読み直す
+        var autoStart = new Forms.ToolStripMenuItem("Windows 起動時に自動起動");
+        autoStart.Click += (_, _) =>
+        {
+            var error = AutoStart.SetEnabled(AutoStart.GetState() != AutoStartState.Enabled);
+            if (error != null) ShowBalloon(error, warning: true);
+        };
+        menu.Items.Add(autoStart);
+        menu.Opening += (_, _) =>
+        {
+            var state = AutoStart.GetState();
+            autoStart.Checked = state == AutoStartState.Enabled;
+            autoStart.ToolTipText = state == AutoStartState.DisabledByUser
+                ? "タスクマネージャーで無効にされています。クリックで有効に戻します。"
+                : null;
+        };
+        menu.Items.Add(new Forms.ToolStripSeparator());
+
         var advanced = new Forms.ToolStripMenuItem("詳細");
         advanced.DropDownItems.Add("設定ファイルを開く", null, (_, _) => openSettingsFile());
         advanced.DropDownItems.Add("設定ファイルを再読み込み", null, (_, _) => reload());

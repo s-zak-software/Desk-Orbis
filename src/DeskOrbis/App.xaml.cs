@@ -50,8 +50,12 @@ public partial class App : Application
         _hotkey.Pressed += ToggleMenu;
 
         var hotkeyMessage = RegisterHotkey();
+        AutoStart.RefreshPathIfRegistered();
+
+        // 自動起動のときは静かに常駐する（問題があるときだけ通知）
+        bool quiet = Array.Exists(e.Args, a => a.Equals(AutoStart.Argument, StringComparison.OrdinalIgnoreCase));
         if (load.Warning != null) _tray.ShowBalloon(load.Warning, warning: true);
-        else _tray.ShowBalloon(hotkeyMessage.text, hotkeyMessage.warning);
+        else if (hotkeyMessage.warning || !quiet) _tray.ShowBalloon(hotkeyMessage.text, hotkeyMessage.warning);
 
         // DeskOrbis.exe --settings で起動直後に設定画面を開く
         if (Array.Exists(e.Args, a => a.Equals("--settings", StringComparison.OrdinalIgnoreCase)))

@@ -49,6 +49,7 @@ public partial class SettingsWindow : Window
     private bool _loading;
     private bool _dirty;
     private bool _closingConfirmed;
+    private bool _autoStartInitial; // 開いた時点の状態（変更したときだけレジストリを書き換える）
 
     public SettingsWindow(AppSettings work, string settingsPath,
         Func<AppSettings, string?> apply, Action suspendHotkey, Action resumeHotkey)
@@ -70,9 +71,15 @@ public partial class SettingsWindow : Window
         HoverDelaySlider.Value = Math.Clamp(work.HoverDelayMs, 0, 500);
         UpdateHoverDelayUi();
         SettingsPathText.Text = settingsPath;
+
+        var autoStart = AutoStart.GetState();
+        _autoStartInitial = autoStart == AutoStartState.Enabled;
+        AutoStartCheck.IsChecked = _autoStartInitial;
+        AutoStartNote.Visibility = autoStart == AutoStartState.DisabledByUser ? Visibility.Visible : Visibility.Collapsed;
         _loading = false;
 
         AnimationCheck.Click += (_, _) => MarkDirty();
+        AutoStartCheck.Click += (_, _) => MarkDirty();
         HoverCheck.Click += (_, _) => { UpdateHoverDelayUi(); MarkDirty(); };
         UpdateItemButtons();
     }
@@ -602,6 +609,15 @@ public partial class SettingsWindow : Window
         {
             MessageBox.Show(this, error, "保存できませんでした", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
+        }
+
+        bool autoStart = AutoStartCheck.IsChecked == true;
+        if (autoStart != _autoStartInitial)
+        {
+            var autoStartError = AutoStart.SetEnabled(autoStart);
+            if (autoStartError != null)
+                MessageBox.Show(this, autoStartError + "\n（その他の設定は保存されました）", "Desk-Orbis 設定",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
         }
 
         _closingConfirmed = true;
