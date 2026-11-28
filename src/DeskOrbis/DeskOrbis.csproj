@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <!-- トレイアイコン(NotifyIcon)とアイコン抽出(System.Drawing)のために使用 -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <!-- WPF と WinForms の型名衝突を避けるため暗黙 using は無効 -->
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AssemblyName>DeskOrbis</AssemblyName>
+    <RootNamespace>DeskOrbis</RootNamespace>
+    <Product>Desk-Orbis</Product>
+    <Version>0.1.0</Version>
+    <!-- WFO0003: WinForms向けDPI警告。WPFアプリなので manifest で設定するのが正 -->
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
+  </PropertyGroup>
+
+</Project>

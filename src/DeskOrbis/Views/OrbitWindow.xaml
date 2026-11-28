@@ -1,0 +1,15 @@
+<Window x:Class="DeskOrbis.Views.OrbitWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Desk-Orbis"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ResizeMode="NoResize"
+        UseLayoutRounding="True"
+        FontFamily="Yu Gothic UI, Segoe UI">
+    <!-- 中身はコードで構築する（寸法調整を素早く回すため） -->
+    <Canvas x:Name="Root" />
+</Window>
