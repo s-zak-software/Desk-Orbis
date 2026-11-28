@@ -241,7 +241,7 @@ public partial class OrbitWindow : Window
     // メニューの Closed 通知はダイアログ表示後に遅れて届くことがあるため、フラグを分けて管理する。
     private bool _contextMenuOpen;
     private int _dialogDepth;
-    private bool HoldOpen => _contextMenuOpen || _dialogDepth > 0;
+    private bool HoldOpen => _contextMenuOpen || _dialogDepth > 0 || _effectPlaying;
 
     private readonly Func<AppSettings, string?> _applySettings;
     private readonly Func<bool> _canEdit;
@@ -292,6 +292,8 @@ public partial class OrbitWindow : Window
 
     public void Open()
     {
+        ClearFx();
+        _effectPlaying = false;
         ResetSearch();
         EndTransition();
         CancelHover();
@@ -539,7 +541,7 @@ public partial class OrbitWindow : Window
                 ? (_icons.TryGetCached(item, out var cached) ? cached : null) // ネットワーク上は待たせない
                 : _icons.Get(item),
             RecentItems);
-        _search.LaunchRequested += RunItem;
+        _search.LaunchRequested += (item, source) => RunItem(item, source);
         _search.CloseRequested += CloseSearch;
         Place(_search, Center - 210, Center - 206);
         Root.Children.Add(_search);
@@ -554,6 +556,7 @@ public partial class OrbitWindow : Window
         _trail.Visibility = Visibility.Collapsed;
         Root.Children.Add(_trail);
 
+        InitEffects();
         Root.Children.Add(_message);
     }
 
@@ -806,7 +809,7 @@ public partial class OrbitWindow : Window
     private void ActivateNode(ItemNode node)
     {
         if (node.IsGroup) EnterGroup(node, keyboard: _level == Level.Item);
-        else if (node.Resolved != null) RunItem(node.Resolved);
+        else if (node.Resolved != null) RunItem(node.Resolved, node.Shell);
     }
 
     // =====================================================================
@@ -1167,7 +1170,7 @@ public partial class OrbitWindow : Window
         }
         else if (node.Resolved != null)
         {
-            RunItem(node.Resolved);
+            RunItem(node.Resolved, node.Shell);
         }
     }
 
@@ -1464,11 +1467,14 @@ public partial class OrbitWindow : Window
     /// 起動。存在確認（ネットワーク上だと長く待つことがある）を含めて裏で行い、UI を止めない。
     /// 時間がかかっているときは「確認しています…」を表示する。
     /// </summary>
-    private async void RunItem(LaunchItem item)
+    /// <param name="source">演出の起点にする要素（選んだ項目のアイコンなど）。</param>
+    private async void RunItem(LaunchItem item, FrameworkElement? source = null)
     {
         if (_launching) return;
         _launching = true;
         var slow = StartSlowNotice();
+        // 起動と同時に演出を始める（アプリが立ち上がるまでの時間を延ばさない）
+        var effect = StartLaunchEffect(source);
         try
         {
             var result = await Task.Run(() => Launcher.Launch(item));
@@ -1476,14 +1482,21 @@ public partial class OrbitWindow : Window
             if (result.Success)
             {
                 if (_getSettings().HistoryEnabled) _history.Record(item.Id);
+                if (effect != null) await effect;
+                _effectPlaying = false;
                 CloseMenu();
             }
-            else ShowMessage(result.Error ?? "起動に失敗しました");
+            else
+            {
+                if (effect != null) CancelLaunchEffect();
+                ShowMessage(result.Error ?? "起動に失敗しました");
+            }
         }
         finally
         {
             slow.Stop();
             _launching = false;
+            _effectPlaying = false;
         }
     }
 
@@ -1652,7 +1665,7 @@ public partial class OrbitWindow : Window
         else if (_level == Level.Category && InGroupMode && !OuterHasContainer)
         {
             // 内側で選んでいるのがグループ以外なら、それを起動
-            if (InnerSelectedNode?.Resolved is { } target) RunItem(target);
+            if (InnerSelectedNode is { Resolved: { } target } innerNode) RunItem(target, innerNode.Shell);
         }
         else if (_level == Level.Category && _items.Count > 0)
         {
@@ -1942,7 +1955,7 @@ public partial class OrbitWindow : Window
                 var target = node.Resolved!;
                 bool isLink = it.Type == ItemType.Link;
                 ShowContextMenu(
-                    ("\uE768", "起動", () => RunItem(target), true),
+                    ("\uE768", "起動", () => RunItem(target, node.Shell), true),
                     ("\uE70F", isLink ? "リンク元を編集..." : "編集...", () => EditItem(target), true),
                     ("\uE838", "対象の場所を開く", () => OpenLocation(target), target.Type != ItemType.Url),
                     ("\uE71B", "ほかの場所にリンク...", () => LinkElsewhere(target), true),

@@ -91,6 +91,17 @@ public partial class SettingsWindow : Window
         DiscColorBox.Text = AppearancePresets.Normalize(work.DiscColor) ?? AppearancePresets.DefaultDiscColor;
         DiscOpacitySlider.Value = Math.Clamp(work.DiscOpacity, 50, 100);
         StarCheck.IsChecked = work.StarEffect;
+        foreach (var (effect, label) in new[]
+        {
+            (LaunchEffect.None, "なし（すぐに閉じる）"),
+            (LaunchEffect.Shine, "輝く"),
+            (LaunchEffect.Supernova, "超新星（爆発）"),
+            (LaunchEffect.ShootingStar, "流れ星"),
+            (LaunchEffect.Random, "ランダム（毎回いずれか）"),
+        })
+            LaunchEffectBox.Items.Add(new ComboBoxItem { Content = label, Tag = effect });
+        LaunchEffectBox.SelectedItem = LaunchEffectBox.Items.Cast<ComboBoxItem>().FirstOrDefault(i => (LaunchEffect)i.Tag == work.LaunchEffect)
+                                       ?? LaunchEffectBox.Items[0];
         UpdateDiscColorUi();
 
         var autoStart = AutoStart.GetState();
@@ -776,6 +787,12 @@ public partial class SettingsWindow : Window
         }
     }
 
+    private void LaunchEffectBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        MarkDirty();
+        e.Handled = true; // タブの切り替えとして扱われないように
+    }
+
     private void DiscColorBox_TextChanged(object sender, TextChangedEventArgs e)
     {
         if (DiscColorPreview == null) return; // InitializeComponent 中
@@ -888,6 +905,7 @@ public partial class SettingsWindow : Window
         next.DiscColor = AppearancePresets.Normalize(DiscColorBox.Text) ?? _work.DiscColor;
         next.DiscOpacity = (int)DiscOpacitySlider.Value;
         next.StarEffect = StarCheck.IsChecked == true;
+        if (LaunchEffectBox.SelectedItem is ComboBoxItem { Tag: LaunchEffect launchEffect }) next.LaunchEffect = launchEffect;
         next.Categories = categories.OrderBy(c => c.Slot).Select(c => new Category
         {
             Id = c.Id, Name = c.Name, Glyph = c.Glyph, Slot = c.Slot,

@@ -133,6 +133,12 @@
                         <CheckBox x:Name="StarCheck" Content="星のきらめき（円を宇宙に見立てた演出）" Margin="0,14,0,0" />
                         <TextBlock TextWrapping="Wrap" Opacity="0.7" Margin="28,4,0,0"
                                    Text="星がまたたくアニメーションで、少しだけ PC に負荷がかかります（メニューを開いている間だけ動きます）。「アニメーションを有効にする」がオフのときは、星は止まった表示になります。" />
+                        <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+                            <TextBlock Text="起動するときの演出" VerticalAlignment="Center" />
+                            <ComboBox x:Name="LaunchEffectBox" Width="230" Margin="14,0,0,0" SelectionChanged="LaunchEffectBox_SelectionChanged" />
+                        </StackPanel>
+                        <TextBlock TextWrapping="Wrap" Opacity="0.7" Margin="0,4,0,0"
+                                   Text="項目を起動するとき、メニューが閉じる前に約0.4秒の演出を入れます（起動は同時に始まるので、アプリの立ち上がりは遅くなりません）。「アニメーションを有効にする」がオフのときは演出なしで閉じます。" />
 
                         <TextBlock Text="履歴" FontWeight="SemiBold" FontSize="15" Margin="0,28,0,0" />
                         <CheckBox x:Name="HistoryCheck" Content="起動した項目を履歴に記録する（検索欄に「最近使った項目」として表示）"

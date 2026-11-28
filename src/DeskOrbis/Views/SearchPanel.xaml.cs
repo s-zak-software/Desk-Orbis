@@ -29,7 +29,7 @@ public partial class SearchPanel : UserControl
     private Point? _lastMouse;
 
     /// <summary>項目の起動を求められた。</summary>
-    public event Action<LaunchItem>? LaunchRequested;
+    public event Action<LaunchItem, FrameworkElement?>? LaunchRequested;
 
     /// <summary>検索を閉じてホームに戻るよう求められた（Esc、空欄での Backspace）。</summary>
     public event Action? CloseRequested;
@@ -149,7 +149,7 @@ public partial class SearchPanel : UserControl
         grid.Children.Add(iconElement);
         grid.Children.Add(texts);
 
-        var row = new ListBoxItem { Content = grid, Tag = item, ToolTip = $"{item.Name}\n{item.Target}" };
+        var row = new ListBoxItem { Content = grid, Tag = (item, iconElement), ToolTip = $"{item.Name}\n{item.Target}" };
         // 実際にマウスを動かしたときだけ選択を移す（絞り込みで行が動いても選択が飛ばないように）
         row.MouseMove += (_, e) =>
         {
@@ -158,7 +158,7 @@ public partial class SearchPanel : UserControl
             _lastMouse = p;
             row.IsSelected = true;
         };
-        row.MouseLeftButtonUp += (_, _) => LaunchRequested?.Invoke((LaunchItem)row.Tag);
+        row.MouseLeftButtonUp += (_, _) => LaunchRequested?.Invoke(item, iconElement);
         return row;
     }
 
@@ -172,7 +172,7 @@ public partial class SearchPanel : UserControl
             case Key.PageDown: Move(PageSize); break;
             case Key.PageUp: Move(-PageSize); break;
             case Key.Enter:
-                if (ResultList.SelectedItem is ListBoxItem { Tag: LaunchItem item }) LaunchRequested?.Invoke(item);
+                if (ResultList.SelectedItem is ListBoxItem { Tag: (LaunchItem item, FrameworkElement icon) }) LaunchRequested?.Invoke(item, icon);
                 break;
             case Key.Escape:
                 CloseRequested?.Invoke();

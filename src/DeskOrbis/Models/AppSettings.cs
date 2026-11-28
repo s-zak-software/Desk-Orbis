@@ -33,6 +33,9 @@ public sealed class AppSettings
     /// <summary>星のきらめき（円を宇宙に見立てた演出）。</summary>
     public bool StarEffect { get; set; } = true;
 
+    /// <summary>項目を起動するときの演出。</summary>
+    public LaunchEffect LaunchEffect { get; set; } = LaunchEffect.ShootingStar;
+
     /// <summary>
     /// 第1リングのカテゴリ。Slot 0〜7（0=12時、時計回りに45°ずつ）。
     /// Slot が無効・重複の場合は 上→右→下→左→斜め の順で空きに配置する。
@@ -40,6 +43,20 @@ public sealed class AppSettings
     public List<Category> Categories { get; set; } = new();
 
     public List<LaunchItem> Items { get; set; } = new();
+}
+
+/// <summary>項目を起動するときの演出。</summary>
+public enum LaunchEffect
+{
+    None,
+    /// <summary>輝く: 光の輪と十字の輝き。</summary>
+    Shine,
+    /// <summary>超新星: 閃光・衝撃波・星くずが飛び散る。</summary>
+    Supernova,
+    /// <summary>流れ星: 光の尾を引いて外側へ飛んでいく。</summary>
+    ShootingStar,
+    /// <summary>上の3つから毎回ランダム。</summary>
+    Random,
 }
 
 public sealed class Category
