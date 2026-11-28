@@ -43,7 +43,7 @@ public sealed class TrayIcon : IDisposable
 
         _icon = new Forms.NotifyIcon
         {
-            Icon = Drawing.SystemIcons.Application, // 試作用。専用アイコンは後で作る
+            Icon = LoadTrayIcon(),
             Text = "Desk-Orbis",
             ContextMenuStrip = menu,
             Visible = true,
@@ -54,15 +54,118 @@ public sealed class TrayIcon : IDisposable
         };
     }
 
+    /// <summary>アプリアイコンから、画面の拡大率に合ったサイズを選ぶ（基準 × 拡大率）。</summary>
+    private static Drawing.Icon? LoadAppIcon(int basePx)
+    {
+        try
+        {
+            using var stream = typeof(TrayIcon).Assembly.GetManifestResourceStream("DeskOrbis.App.ico");
+            if (stream == null) return null;
+
+            float dpi;
+            using (var g = Drawing.Graphics.FromHwnd(IntPtr.Zero)) dpi = g.DpiX;
+            int px = (int)Math.Round(basePx * dpi / 96f);
+            return new Drawing.Icon(stream, px, px);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    private static Drawing.Icon LoadTrayIcon() => LoadAppIcon(16) ?? Drawing.SystemIcons.Application;
+
     public void SetToolTip(string text) => _icon.Text = text.Length > 63 ? text[..63] : text;
 
-    public void ShowBalloon(string text, bool warning = false) =>
-        _icon.ShowBalloonTip(4000, "Desk-Orbis", text, warning ? Forms.ToolTipIcon.Warning : Forms.ToolTipIcon.Info);
+    /// <summary>
+    /// 通知を表示する。通常はアプリのアイコンを大きく表示し、警告時は Windows の警告アイコンを使う。
+    /// WinForms の NotifyIcon はアイコン指定の通知に対応していないため、Shell_NotifyIcon を直接呼ぶ。
+    /// 失敗した場合は標準の方法で表示する。
+    /// </summary>
+    public void ShowBalloon(string text, bool warning = false)
+    {
+        if (TryShowNativeBalloon(text, warning)) return;
+        _icon.ShowBalloonTip(4000, "Desk-Orbis", text, warning ? Forms.ToolTipIcon.Warning : Forms.ToolTipIcon.None);
+    }
+
+    // 通知用の大きいアイコン（表示中はハンドルを保持しておく必要がある）
+    private readonly Lazy<Drawing.Icon?> _balloonIcon = new(() => LoadAppIcon(32));
+
+    private bool TryShowNativeBalloon(string text, bool warning)
+    {
+        try
+        {
+            // NotifyIcon 内部のウィンドウと ID（.NET 10 の WinForms で確認済みのフィールド名）
+            var type = typeof(Forms.NotifyIcon);
+            var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+            if (type.GetField("_window", flags)?.GetValue(_icon) is not Forms.NativeWindow window ||
+                type.GetField("_id", flags)?.GetValue(_icon) is not uint id ||
+                window.Handle == IntPtr.Zero)
+                return false;
+
+            var icon = warning ? null : _balloonIcon.Value;
+            var data = new NOTIFYICONDATAW
+            {
+                cbSize = System.Runtime.InteropServices.Marshal.SizeOf<NOTIFYICONDATAW>(),
+                hWnd = window.Handle,
+                uID = id,
+                uFlags = NIF_INFO,
+                szTip = "",
+                szInfo = text.Length > 255 ? text[..255] : text,
+                szInfoTitle = "Desk-Orbis",
+                dwInfoFlags = warning ? NIIF_WARNING
+                    : icon != null ? NIIF_USER | NIIF_LARGE_ICON
+                    : NIIF_NONE,
+                hBalloonIcon = icon?.Handle ?? IntPtr.Zero,
+            };
+            return Shell_NotifyIconW(NIM_MODIFY, ref data);
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
 
     public void Dispose()
     {
         _icon.Visible = false;
         _icon.ContextMenuStrip?.Dispose();
         _icon.Dispose();
+        if (_balloonIcon.IsValueCreated) _balloonIcon.Value?.Dispose();
     }
+
+    // ---- Shell_NotifyIcon ----
+
+    private const uint NIM_MODIFY = 0x1;
+    private const uint NIF_INFO = 0x10;
+    private const uint NIIF_NONE = 0x0;
+    private const uint NIIF_WARNING = 0x2;
+    private const uint NIIF_USER = 0x4;
+    private const uint NIIF_LARGE_ICON = 0x20;
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential, CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private struct NOTIFYICONDATAW
+    {
+        public int cbSize;
+        public IntPtr hWnd;
+        public uint uID;
+        public uint uFlags;
+        public uint uCallbackMessage;
+        public IntPtr hIcon;
+        [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.ByValTStr, SizeConst = 128)]
+        public string szTip;
+        public uint dwState;
+        public uint dwStateMask;
+        [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.ByValTStr, SizeConst = 256)]
+        public string szInfo;
+        public uint uVersionOrTimeout;
+        [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.ByValTStr, SizeConst = 64)]
+        public string szInfoTitle;
+        public uint dwInfoFlags;
+        public Guid guidItem;
+        public IntPtr hBalloonIcon;
+    }
+
+    [System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern bool Shell_NotifyIconW(uint message, ref NOTIFYICONDATAW data);
 }
