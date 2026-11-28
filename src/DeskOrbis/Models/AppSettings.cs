@@ -21,6 +21,9 @@ public sealed class AppSettings
     /// <summary>マウスを乗せてから展開するまでの時間(ms)。通過しただけで切り替わるのを防ぐ。0で即時。</summary>
     public int HoverDelayMs { get; set; } = 100;
 
+    /// <summary>起動した項目を履歴に記録し、検索欄の初期表示に出す。</summary>
+    public bool HistoryEnabled { get; set; } = true;
+
     /// <summary>
     /// 第1リングのカテゴリ。Slot 0〜7（0=12時、時計回りに45°ずつ）。
     /// Slot が無効・重複の場合は 上→右→下→左→斜め の順で空きに配置する。

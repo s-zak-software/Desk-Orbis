@@ -38,6 +38,7 @@ public partial class SettingsWindow : Window
     private readonly Func<AppSettings, string?> _apply;
     private readonly Action _suspendHotkey;
     private readonly Action _resumeHotkey;
+    private readonly HistoryStore _history;
 
     // カテゴリはスロット単位で管理（名前を空にした分は _removed に退避し、同じ欄に再入力したら復元）
     private readonly Category?[] _slots = new Category?[Slots];
@@ -52,13 +53,14 @@ public partial class SettingsWindow : Window
     private bool _autoStartInitial; // 開いた時点の状態（変更したときだけレジストリを書き換える）
 
     public SettingsWindow(AppSettings work, string settingsPath,
-        Func<AppSettings, string?> apply, Action suspendHotkey, Action resumeHotkey)
+        Func<AppSettings, string?> apply, Action suspendHotkey, Action resumeHotkey, HistoryStore history)
     {
         InitializeComponent();
         _work = work;
         _apply = apply;
         _suspendHotkey = suspendHotkey;
         _resumeHotkey = resumeHotkey;
+        _history = history;
 
         _loading = true;
         LoadSlots();
@@ -71,6 +73,8 @@ public partial class SettingsWindow : Window
         HoverDelaySlider.Value = Math.Clamp(work.HoverDelayMs, 0, 500);
         UpdateHoverDelayUi();
         SettingsPathText.Text = settingsPath;
+        HistoryCheck.IsChecked = work.HistoryEnabled;
+        UpdateHistoryCount();
 
         var autoStart = AutoStart.GetState();
         _autoStartInitial = autoStart == AutoStartState.Enabled;
@@ -80,6 +84,7 @@ public partial class SettingsWindow : Window
 
         AnimationCheck.Click += (_, _) => MarkDirty();
         AutoStartCheck.Click += (_, _) => MarkDirty();
+        HistoryCheck.Click += (_, _) => MarkDirty();
         HoverCheck.Click += (_, _) => { UpdateHoverDelayUi(); MarkDirty(); };
         UpdateItemButtons();
     }
@@ -564,6 +569,25 @@ public partial class SettingsWindow : Window
         HoverDelayPanel.Opacity = HoverDelayPanel.IsEnabled ? 1 : 0.5;
     }
 
+    // ---- 履歴 ----
+
+    private void UpdateHistoryCount()
+    {
+        int n = _history.Entries.Count;
+        HistoryCountText.Text = n == 0 ? "履歴はありません" : $"{n} 件";
+        ClearHistoryButton.IsEnabled = n > 0;
+    }
+
+    /// <summary>履歴の消去は保存を待たずにすぐ行う（取り消せないため確認する）。</summary>
+    private void ClearHistory_Click(object sender, RoutedEventArgs e)
+    {
+        var answer = MessageBox.Show(this, "起動の履歴をすべて消去しますか？\n（登録した項目は消えません）", "履歴の消去",
+            MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
+        if (answer != MessageBoxResult.Yes) return;
+        _history.Clear();
+        UpdateHistoryCount();
+    }
+
     // =====================================================================
     // 保存・キャンセル
     // =====================================================================
@@ -593,6 +617,7 @@ public partial class SettingsWindow : Window
         next.Animation = AnimationCheck.IsChecked == true;
         next.HoverExpand = HoverCheck.IsChecked == true;
         next.HoverDelayMs = (int)HoverDelaySlider.Value;
+        next.HistoryEnabled = HistoryCheck.IsChecked == true;
         next.Categories = categories.OrderBy(c => c.Slot).Select(c => new Category
         {
             Id = c.Id, Name = c.Name, Glyph = c.Glyph, Slot = c.Slot,

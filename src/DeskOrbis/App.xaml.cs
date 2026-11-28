@@ -16,6 +16,7 @@ public partial class App : Application
     private SettingsStore _store = null!;
     private AppSettings _settings = null!;
     private IconProvider _icons = null!;
+    private HistoryStore _history = null!;
     private HotkeyManager? _hotkey;
     private TrayIcon? _tray;
     private OrbitWindow? _orbit;
@@ -40,11 +41,13 @@ public partial class App : Application
         var load = _store.Load();
         _settings = load.Settings;
         _icons = new IconProvider();
+        _history = new HistoryStore();
 
         _orbit = new OrbitWindow(() => _settings, _icons,
             applySettings: ApplySettings,
             canEdit: () => _settingsWindow == null, // 設定画面と同時に編集すると上書きし合うため
-            openSettings: OpenSettings);
+            openSettings: OpenSettings,
+            history: _history);
         _tray = new TrayIcon(ShowMenu, OpenSettings, OpenSettingsFile, ReloadSettings, ExitApp);
         _hotkey = new HotkeyManager();
         _hotkey.Pressed += ToggleMenu;
@@ -107,7 +110,8 @@ public partial class App : Application
             _store.FilePath,
             ApplySettings,
             suspendHotkey: () => _hotkey?.Unregister(),
-            resumeHotkey: () => RegisterHotkey());
+            resumeHotkey: () => RegisterHotkey(),
+            history: _history);
         _settingsWindow.Closed += (_, _) => _settingsWindow = null;
         _settingsWindow.Show();
         _settingsWindow.Activate();

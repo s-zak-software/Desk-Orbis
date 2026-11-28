@@ -103,6 +103,14 @@
                             <TextBlock x:Name="HoverDelayText" VerticalAlignment="Center" MinWidth="60" />
                         </StackPanel>
 
+                        <TextBlock Text="履歴" FontWeight="SemiBold" FontSize="15" Margin="0,28,0,0" />
+                        <CheckBox x:Name="HistoryCheck" Content="起動した項目を履歴に記録する（検索欄に「最近使った項目」として表示）"
+                                  Margin="0,8,0,0" />
+                        <StackPanel Orientation="Horizontal" Margin="28,8,0,0">
+                            <Button x:Name="ClearHistoryButton" Content="履歴を消去" MinWidth="110" Click="ClearHistory_Click" />
+                            <TextBlock x:Name="HistoryCountText" VerticalAlignment="Center" Margin="12,0,0,0" Opacity="0.7" />
+                        </StackPanel>
+
                         <TextBlock Text="設定ファイル" FontWeight="SemiBold" FontSize="15" Margin="0,28,0,0" />
                         <TextBlock x:Name="SettingsPathText" Opacity="0.7" TextWrapping="Wrap" Margin="0,4,0,0" />
                     </StackPanel>

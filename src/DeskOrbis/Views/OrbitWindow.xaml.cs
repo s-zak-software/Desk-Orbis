@@ -199,18 +199,20 @@ public partial class OrbitWindow : Window
     private readonly Func<AppSettings, string?> _applySettings;
     private readonly Func<bool> _canEdit;
     private readonly Action _openSettings;
+    private readonly HistoryStore _history;
 
     /// <param name="applySettings">編集結果を保存・反映する。エラー時はメッセージを返す。</param>
     /// <param name="canEdit">メニューから編集してよいか（設定画面を開いている間は false）。</param>
     /// <param name="openSettings">設定画面を開く。</param>
     public OrbitWindow(Func<AppSettings> getSettings, IconProvider icons,
-        Func<AppSettings, string?> applySettings, Func<bool> canEdit, Action openSettings)
+        Func<AppSettings, string?> applySettings, Func<bool> canEdit, Action openSettings, HistoryStore history)
     {
         _getSettings = getSettings;
         _icons = icons;
         _applySettings = applySettings;
         _canEdit = canEdit;
         _openSettings = openSettings;
+        _history = history;
         _innerTween = new Tween(v => { _innerRotation = v; LayoutInner(); LayoutOuter(); });
         _outerTween = new Tween(v => { _outerPos = v; LayoutOuter(); });
         _outerRing = Ring(OuterRadius);
@@ -397,6 +399,7 @@ public partial class OrbitWindow : Window
         _hubSub.HorizontalAlignment = HorizontalAlignment.Center;
         _hubSub.TextAlignment = TextAlignment.Center;
         _hubSub.TextTrimming = TextTrimming.CharacterEllipsis;
+        _hubSub.TextWrapping = TextWrapping.Wrap; // ホームの案内は2行
         _hubSub.MaxWidth = HubRadius * 2 - 18;
         _hubSub.Margin = new Thickness(0, 2, 0, 0);
 
@@ -442,7 +445,8 @@ public partial class OrbitWindow : Window
         _search.Initialize(_getSettings, item =>
             IconProvider.IsNetworkPath(item.Target)
                 ? (_icons.TryGetCached(item, out var cached) ? cached : null) // ネットワーク上は待たせない
-                : _icons.Get(item));
+                : _icons.Get(item),
+            RecentItems);
         _search.LaunchRequested += RunItem;
         _search.CloseRequested += CloseSearch;
         Place(_search, Center - 210, Center - 206);
@@ -744,7 +748,11 @@ public partial class OrbitWindow : Window
         {
             var result = await Task.Run(() => Launcher.Launch(item));
             slow.Stop();
-            if (result.Success) CloseMenu();
+            if (result.Success)
+            {
+                if (_getSettings().HistoryEnabled) _history.Record(item.Id);
+                CloseMenu();
+            }
             else ShowMessage(result.Error ?? "起動に失敗しました");
         }
         finally
@@ -912,6 +920,11 @@ public partial class OrbitWindow : Window
             _level = Level.Item;
             RefreshFocus();
         }
+        else if (_level == Level.Home)
+        {
+            // ホームの Enter は「中央を押す」と同じ: 検索を空欄で開く（＝最近使った項目の一覧）
+            OpenSearch("");
+        }
     }
 
     private void HandleEscape()
@@ -1060,6 +1073,27 @@ public partial class OrbitWindow : Window
         else SetNow(_search, OpacityProperty, 1);
         _search.Start(initialText);
     }
+
+    /// <summary>最近使った項目（新しい順）。削除・非表示にした項目と、カテゴリが無くなった項目は除く。</summary>
+    private IReadOnlyList<RecentItem> RecentItems()
+    {
+        var settings = _getSettings();
+        if (!settings.HistoryEnabled) return Array.Empty<RecentItem>();
+
+        var items = settings.Items.Where(i => i.Enabled).ToDictionary(i => i.Id);
+        var categories = settings.Categories.ToDictionary(c => c.Id);
+        var list = new List<RecentItem>();
+        foreach (var entry in _history.Entries)
+        {
+            if (!items.TryGetValue(entry.ItemId, out var item) ||
+                !categories.TryGetValue(item.CategoryId, out var category)) continue;
+            list.Add(new RecentItem(item, category, entry.LaunchedAt));
+            if (list.Count >= MaxRecentShown) break;
+        }
+        return list;
+    }
+
+    private const int MaxRecentShown = 20;
 
     /// <summary>検索を閉じてホームに戻る。</summary>
     private void CloseSearch()
@@ -1502,7 +1536,7 @@ public partial class OrbitWindow : Window
             }
             _hubGlyph.Visibility = Visibility.Collapsed;
             _hubTitle.Text = "Desk-Orbis";
-            _hubSub.Text = "文字入力で検索";
+            _hubSub.Text = "文字入力で検索\nEnter で履歴";
             _hub.Background = NodeFill;
             return;
         }

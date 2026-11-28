@@ -9,6 +9,9 @@ using DeskOrbis.Services;
 
 namespace DeskOrbis.Views;
 
+/// <summary>検索欄の初期表示に出す、最近使った項目。</summary>
+public sealed record RecentItem(LaunchItem Item, Category Category, DateTime LaunchedAt);
+
 /// <summary>
 /// メニュー内の検索パネル。入力に合わせて結果を絞り込み、↑↓で選択・Enter で起動する。
 /// キーボードフォーカスは常に検索欄に置く（結果の一覧はフォーカスを取らない）。
@@ -22,6 +25,7 @@ public partial class SearchPanel : UserControl
 
     private Func<AppSettings>? _getSettings;
     private Func<LaunchItem, ImageSource?>? _getIcon;
+    private Func<IReadOnlyList<RecentItem>>? _getRecent;
     private Point? _lastMouse;
 
     /// <summary>項目の起動を求められた。</summary>
@@ -35,10 +39,13 @@ public partial class SearchPanel : UserControl
         InitializeComponent();
     }
 
-    public void Initialize(Func<AppSettings> getSettings, Func<LaunchItem, ImageSource?> getIcon)
+    /// <param name="getRecent">検索欄が空のときに表示する最近使った項目（新しい順）。</param>
+    public void Initialize(Func<AppSettings> getSettings, Func<LaunchItem, ImageSource?> getIcon,
+        Func<IReadOnlyList<RecentItem>> getRecent)
     {
         _getSettings = getSettings;
         _getIcon = getIcon;
+        _getRecent = getRecent;
     }
 
     /// <summary>検索を始める。最初に打たれた文字を引き継ぐ。</summary>
@@ -81,35 +88,53 @@ public partial class SearchPanel : UserControl
         var query = QueryBox.Text;
         if (string.IsNullOrWhiteSpace(query))
         {
-            StatusText.Text = "↑↓ で選択、Enter で起動、Esc で戻る";
+            // 未入力のときは最近使った項目（F11 履歴）。先頭を選んでおくので Enter ですぐ再起動できる
+            var recent = _getRecent?.Invoke() ?? Array.Empty<RecentItem>();
+            StatusText.Text = recent.Count == 0
+                ? "↑↓ で選択、Enter で起動、Esc で戻る"
+                : "最近使った項目";
+            foreach (var r in recent)
+                ResultList.Items.Add(CreateRow(r.Item, $"{r.Category.Name}  ·  {RelativeTime(r.LaunchedAt)}"));
+            if (ResultList.Items.Count > 0) Select(0);
             return;
         }
 
         var results = ItemSearch.Search(_getSettings(), query);
         StatusText.Text = results.Count == 0 ? "見つかりません" : $"{results.Count} 件";
-        foreach (var r in results) ResultList.Items.Add(CreateRow(r));
+        foreach (var r in results) ResultList.Items.Add(CreateRow(r.Item, $"{r.Category.Name}  ·  {r.Item.Target}"));
         if (ResultList.Items.Count > 0) Select(0);
     }
 
-    private ListBoxItem CreateRow(SearchResult r)
+    /// <summary>「たった今」「5分前」「3時間前」「昨日」「11/20」。</summary>
+    private static string RelativeTime(DateTime at)
     {
-        var icon = _getIcon?.Invoke(r.Item);
+        var span = DateTime.Now - at;
+        if (span.TotalMinutes < 1) return "たった今";
+        if (span.TotalMinutes < 60) return $"{(int)span.TotalMinutes}分前";
+        if (at.Date == DateTime.Today) return $"{(int)span.TotalHours}時間前";
+        if (at.Date == DateTime.Today.AddDays(-1)) return "昨日";
+        return at.Year == DateTime.Today.Year ? at.ToString("M/d") : at.ToString("yyyy/M/d");
+    }
+
+    private ListBoxItem CreateRow(LaunchItem item, string detailText)
+    {
+        var icon = _getIcon?.Invoke(item);
         FrameworkElement iconElement = icon != null
             ? new Image { Source = icon, Width = 24, Height = 24 }
-            : new TextBlock { Text = GlyphFor(r.Item.Type), FontFamily = IconFont, FontSize = 18, Foreground = TextMain };
+            : new TextBlock { Text = GlyphFor(item.Type), FontFamily = IconFont, FontSize = 18, Foreground = TextMain };
         iconElement.VerticalAlignment = VerticalAlignment.Center;
         iconElement.Margin = new Thickness(0, 0, 12, 0);
 
         var name = new TextBlock
         {
-            Text = r.Item.Name,
+            Text = item.Name,
             FontSize = 13.5,
             Foreground = TextMain,
             TextTrimming = TextTrimming.CharacterEllipsis,
         };
         var detail = new TextBlock
         {
-            Text = $"{r.Category.Name}  ·  {r.Item.Target}",
+            Text = detailText,
             FontSize = 10.5,
             Foreground = TextDim,
             TextTrimming = TextTrimming.CharacterEllipsis,
@@ -124,7 +149,7 @@ public partial class SearchPanel : UserControl
         grid.Children.Add(iconElement);
         grid.Children.Add(texts);
 
-        var row = new ListBoxItem { Content = grid, Tag = r.Item, ToolTip = $"{r.Item.Name}\n{r.Item.Target}" };
+        var row = new ListBoxItem { Content = grid, Tag = item, ToolTip = $"{item.Name}\n{item.Target}" };
         // 実際にマウスを動かしたときだけ選択を移す（絞り込みで行が動いても選択が飛ばないように）
         row.MouseMove += (_, e) =>
         {
