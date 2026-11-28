@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -9,40 +11,82 @@ using DeskOrbis.Models;
 
 namespace DeskOrbis.Services;
 
-/// <summary>アプリ・ファイルの関連付けアイコンを取得してキャッシュする。取れない場合は null（グリフ表示）。</summary>
+/// <summary>
+/// アプリ・ファイルの関連付けアイコンを取得してキャッシュする。取れない場合は null（グリフ表示）。
+/// ネットワーク上のパスは存在確認で長く待たされることがあるため、<see cref="GetAsync"/> で裏で取得する。
+/// </summary>
 public sealed class IconProvider
 {
-    private readonly Dictionary<string, ImageSource?> _cache = new(StringComparer.OrdinalIgnoreCase);
+    // キーは環境変数を展開した設定上の文字列（キャッシュを引くためにファイルへアクセスしない）
+    private readonly ConcurrentDictionary<string, ImageSource?> _cache = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>同期で取得する。ローカルのパス向け。</summary>
     public ImageSource? Get(LaunchItem item)
     {
         if (item.Type is ItemType.Url or ItemType.Folder) return null;
 
-        var path = ResolvePath(item.Target);
-        if (path == null) return null;
-        if (_cache.TryGetValue(path, out var cached)) return cached;
+        var key = Key(item.Target);
+        if (_cache.TryGetValue(key, out var cached)) return cached;
 
-        ImageSource? image = null;
+        var image = Load(item.Target);
+        _cache[key] = image;
+        return image;
+    }
+
+    /// <summary>キャッシュ済みならその値を返す（ファイルにはアクセスしない）。</summary>
+    public bool TryGetCached(LaunchItem item, out ImageSource? icon)
+    {
+        icon = null;
+        if (item.Type is ItemType.Url or ItemType.Folder) return true;
+        return _cache.TryGetValue(Key(item.Target), out icon);
+    }
+
+    /// <summary>裏のスレッドで取得する。ネットワーク上のパス向け。</summary>
+    public Task<ImageSource?> GetAsync(LaunchItem item) => Task.Run(() => Get(item));
+
+    public void Clear() => _cache.Clear();
+
+    /// <summary>
+    /// UNC パス（\\server\share）またはネットワークドライブ上のパスか。
+    /// ドライブの種類の判定は通信しないため、UI スレッドで呼んでも止まらない。
+    /// </summary>
+    public static bool IsNetworkPath(string target)
+    {
+        if (string.IsNullOrWhiteSpace(target)) return false;
+        var p = Environment.ExpandEnvironmentVariables(target.Trim());
+        if (p.StartsWith(@"\\", StringComparison.Ordinal)) return true;
+        try
+        {
+            if (p.Length >= 2 && p[1] == ':')
+                return new DriveInfo(p[..1]).DriveType == DriveType.Network;
+        }
+        catch (ArgumentException)
+        {
+            // ドライブ名として不正
+        }
+        return false;
+    }
+
+    private static string Key(string target) => Environment.ExpandEnvironmentVariables((target ?? "").Trim());
+
+    private static ImageSource? Load(string target)
+    {
+        var path = ResolvePath(target);
+        if (path == null) return null;
         try
         {
             using var icon = System.Drawing.Icon.ExtractAssociatedIcon(path);
-            if (icon != null)
-            {
-                var bmp = Imaging.CreateBitmapSourceFromHIcon(icon.Handle, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
-                bmp.Freeze();
-                image = bmp;
-            }
+            if (icon == null) return null;
+            var bmp = Imaging.CreateBitmapSourceFromHIcon(icon.Handle, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+            bmp.Freeze(); // 裏のスレッドで作っても UI で使えるように
+            return bmp;
         }
         catch
         {
             // アイコンが取れなくても動作には影響しない
+            return null;
         }
-
-        _cache[path] = image;
-        return image;
     }
-
-    public void Clear() => _cache.Clear();
 
     /// <summary>"notepad.exe" のような指定を System32 / Windows / PATH から探す。</summary>
     public static string? ResolvePath(string target)

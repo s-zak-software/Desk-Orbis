@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -65,6 +66,7 @@ public partial class OrbitWindow : Window
     private static readonly SolidColorBrush TextOnFocus = MakeBrush("#FFFFFFFF");
     private static readonly SolidColorBrush ErrorFill = MakeBrush("#F03A1F22");
     private static readonly SolidColorBrush ErrorText = MakeBrush("#FFFFB4AB");
+    private static readonly SolidColorBrush InfoFill = MakeBrush("#F0222A36");
     private static readonly FontFamily IconFont = new("Segoe Fluent Icons, Segoe MDL2 Assets");
     private static readonly DropShadowEffect FocusGlow = MakeGlow();
 
@@ -525,14 +527,18 @@ public partial class OrbitWindow : Window
         {
             var item = list[i];
             var shell = CreateShell(ItemRadius);
-            var icon = _icons.Get(item);
-            shell.Child = icon != null
-                ? new Image { Source = icon, Width = 28, Height = 28, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
-                : new TextBlock
-                {
-                    Text = GlyphFor(item.Type), FontFamily = IconFont, FontSize = 20, Foreground = TextMain,
-                    HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
-                };
+            // ネットワーク上のパスは存在確認で待たされることがあるため、まずグリフを出して裏でアイコンを取得する
+            ImageSource? icon;
+            if (IconProvider.IsNetworkPath(item.Target) && !_icons.TryGetCached(item, out icon))
+            {
+                icon = null;
+                _ = LoadIconLaterAsync(shell, item);
+            }
+            else
+            {
+                icon = _icons.Get(item);
+            }
+            shell.Child = icon != null ? IconImage(icon) : ItemGlyph(item.Type);
             shell.ToolTip = $"{item.Name}\n{item.Target}";
 
             var label = new TextBlock
@@ -684,11 +690,61 @@ public partial class OrbitWindow : Window
         RefreshFocus();
     }
 
-    private void RunItem(LaunchItem item)
+    private static Image IconImage(ImageSource icon) => new()
     {
-        var result = Launcher.Launch(item);
-        if (result.Success) CloseMenu();
-        else ShowMessage(result.Error ?? "起動に失敗しました");
+        Source = icon, Width = 28, Height = 28,
+        HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+    };
+
+    private static TextBlock ItemGlyph(ItemType type) => new()
+    {
+        Text = GlyphFor(type), FontFamily = IconFont, FontSize = 20, Foreground = TextMain,
+        HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+    };
+
+    private async Task LoadIconLaterAsync(Border shell, LaunchItem item)
+    {
+        var icon = await _icons.GetAsync(item);
+        // 取得中にカテゴリが切り替わっていたら（リングから外れていたら）何もしない
+        if (icon != null && shell.Parent != null) shell.Child = IconImage(icon);
+    }
+
+    private bool _launching;
+
+    /// <summary>
+    /// 起動。存在確認（ネットワーク上だと長く待つことがある）を含めて裏で行い、UI を止めない。
+    /// 時間がかかっているときは「確認しています…」を表示する。
+    /// </summary>
+    private async void RunItem(LaunchItem item)
+    {
+        if (_launching) return;
+        _launching = true;
+        var slow = StartSlowNotice();
+        try
+        {
+            var result = await Task.Run(() => Launcher.Launch(item));
+            slow.Stop();
+            if (result.Success) CloseMenu();
+            else ShowMessage(result.Error ?? "起動に失敗しました");
+        }
+        finally
+        {
+            slow.Stop();
+            _launching = false;
+        }
+    }
+
+    /// <summary>300ms 以上かかったら「確認しています…」を表示するタイマー。</summary>
+    private DispatcherTimer StartSlowNotice()
+    {
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            ShowMessage("確認しています…", isError: false);
+        };
+        timer.Start();
+        return timer;
     }
 
     /// <summary>第1リングを回転し、隣のカテゴリをアンカー位置に持ってくる。</summary>
@@ -1180,12 +1236,15 @@ public partial class OrbitWindow : Window
     }
 
     /// <summary>エクスプローラーで対象を選択した状態で開く。</summary>
-    private void OpenLocation(LaunchItem item)
+    private async void OpenLocation(LaunchItem item)
     {
         var target = Environment.ExpandEnvironmentVariables(item.Target.Trim());
-        string? path = item.Type == ItemType.Folder
+        // 存在確認はネットワーク上だと長く待つことがあるため裏で行う
+        var slow = StartSlowNotice();
+        string? path = await Task.Run(() => item.Type == ItemType.Folder
             ? (System.IO.Directory.Exists(target) ? target.TrimEnd('\\') : null)
-            : IconProvider.ResolvePath(target);
+            : IconProvider.ResolvePath(target));
+        slow.Stop();
 
         if (path == null)
         {
@@ -1340,8 +1399,10 @@ public partial class OrbitWindow : Window
             : "";
     }
 
-    private void ShowMessage(string text)
+    private void ShowMessage(string text, bool isError = true)
     {
+        _messageText.Foreground = isError ? ErrorText : TextMain;
+        _message.Background = isError ? ErrorFill : InfoFill;
         _messageText.Text = text;
         _message.ToolTip = text;
         _message.Visibility = Visibility.Visible;

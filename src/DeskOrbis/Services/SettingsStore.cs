@@ -51,13 +51,46 @@ public sealed class SettingsStore
 
         // 破損: 退避してバックアップから復元を試みる
         var corrupt = Path.Combine(DataDirectory, $"settings.corrupt-{DateTime.Now:yyyyMMdd-HHmmss}.json");
-        try { File.Copy(FilePath, corrupt, overwrite: true); } catch { /* 退避失敗は致命的ではない */ }
+        bool preserved = false;
+        try
+        {
+            File.Copy(FilePath, corrupt, overwrite: true);
+            preserved = true;
+        }
+        catch
+        {
+            // 退避失敗は致命的ではない（その場合は壊れたファイルを上書きしない）
+        }
 
         if (File.Exists(BackupPath) && TryRead(BackupPath, out var backup, out _))
+        {
+            RewriteAfterCorruption(backup!, preserved);
             return new LoadResult(backup!, $"設定ファイルを読み込めなかったため、バックアップから復元しました。\n({error})");
+        }
 
-        return new LoadResult(DefaultSettings.Create(),
+        var defaults = DefaultSettings.Create();
+        RewriteAfterCorruption(defaults, preserved);
+        return new LoadResult(defaults,
             $"設定ファイルを読み込めなかったため、初期設定で起動しました。元のファイルは退避済みです。\n({error})");
+    }
+
+    /// <summary>
+    /// 復元した内容で settings.json を書き直す（次回起動時に同じ通知が出続けないように）。
+    /// 先に壊れたファイルを消してから保存する。そのまま保存すると .bak が壊れたファイルで上書きされるため。
+    /// 壊れたファイルを退避できていない場合は、内容を失わないよう何もしない。
+    /// </summary>
+    private void RewriteAfterCorruption(AppSettings restored, bool corruptPreserved)
+    {
+        if (!corruptPreserved) return;
+        try
+        {
+            File.Delete(FilePath);
+            Save(restored);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // 書き直せなくても起動は続ける（次回また復元される）
+        }
     }
 
     public void Save(AppSettings settings)
