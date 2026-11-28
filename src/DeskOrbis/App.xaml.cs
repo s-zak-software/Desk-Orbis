@@ -29,7 +29,9 @@ public partial class App : Application
         _singleInstance = new Mutex(true, @"Local\DeskOrbis.SingleInstance", out var createdNew);
         if (!createdNew)
         {
-            MessageBox.Show("Desk-Orbis は既に起動しています。", "Desk-Orbis", MessageBoxButton.OK, MessageBoxImage.Information);
+            // 常駐中にもう一度起動された（スタートメニュー・タスクバー・ショートカットのクリックなど）:
+            // 常駐している方にメニュー（--settings なら設定画面）を開いてもらい、こちらは何も出さずに終わる
+            SignalRunningInstance(e.Args);
             Shutdown();
             return;
         }
@@ -54,6 +56,7 @@ public partial class App : Application
 
         var hotkeyMessage = RegisterHotkey();
         AutoStart.RefreshPathIfRegistered();
+        ListenForOtherInstances();
 
         // 自動起動のときは静かに常駐する（問題があるときだけ通知）
         bool quiet = Array.Exists(e.Args, a => a.Equals(AutoStart.Argument, StringComparison.OrdinalIgnoreCase));
@@ -66,6 +69,50 @@ public partial class App : Application
         // 開発用: DeskOrbis.exe --menu で起動直後にメニューを開く
         else if (Array.Exists(e.Args, a => a.Equals("--menu", StringComparison.OrdinalIgnoreCase)))
             ShowMenu();
+    }
+
+    // =====================================================================
+    // 2つ目の起動 → 常駐している方で開く
+    // =====================================================================
+
+    private const string ShowMenuEventName = @"Local\DeskOrbis.ShowMenu";
+    private const string ShowSettingsEventName = @"Local\DeskOrbis.ShowSettings";
+    private EventWaitHandle? _showMenuEvent;
+    private EventWaitHandle? _showSettingsEvent;
+
+    /// <summary>常駐している方へ「開いて」と知らせる。</summary>
+    private static void SignalRunningInstance(string[] args)
+    {
+        // 自動起動で重なって起動しただけなら何もしない
+        if (Array.Exists(args, a => a.Equals(AutoStart.Argument, StringComparison.OrdinalIgnoreCase))) return;
+        bool settings = Array.Exists(args, a => a.Equals("--settings", StringComparison.OrdinalIgnoreCase));
+        try
+        {
+            // クリックで起動されたこちらは前面に出る権利を持っているので、常駐している方へ譲る
+            Native.NativeMethods.AllowSetForegroundWindow(Native.NativeMethods.ASFW_ANY);
+            using var ev = EventWaitHandle.OpenExisting(settings ? ShowSettingsEventName : ShowMenuEventName);
+            ev.Set();
+        }
+        catch (Exception ex) when (ex is WaitHandleCannotBeOpenedException or UnauthorizedAccessException or IOException)
+        {
+            // 常駐している方がまだ起動途中など。何もしない
+        }
+    }
+
+    /// <summary>2つ目の起動からの知らせを待ち受ける（別スレッドで待ち、UI スレッドで開く）。</summary>
+    private void ListenForOtherInstances()
+    {
+        _showMenuEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowMenuEventName);
+        _showSettingsEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowSettingsEventName);
+        ThreadPool.RegisterWaitForSingleObject(_showMenuEvent, (_, _) => Dispatcher.BeginInvoke(ShowMenuFromOutside), null, Timeout.Infinite, false);
+        ThreadPool.RegisterWaitForSingleObject(_showSettingsEvent, (_, _) => Dispatcher.BeginInvoke(OpenSettings), null, Timeout.Infinite, false);
+    }
+
+    /// <summary>外から開かれたとき: 設定画面を開いていればそちらを前に出し、そうでなければメニューを開く。</summary>
+    private void ShowMenuFromOutside()
+    {
+        if (_settingsWindow != null) OpenSettings();
+        else _orbit?.Open();
     }
 
     private (string text, bool warning) RegisterHotkey()
@@ -227,6 +274,8 @@ public partial class App : Application
     {
         _hotkey?.Dispose();
         _tray?.Dispose();
+        _showMenuEvent?.Dispose();
+        _showSettingsEvent?.Dispose();
         _singleInstance?.Dispose();
         base.OnExit(e);
     }
