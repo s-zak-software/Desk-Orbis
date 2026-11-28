@@ -17,6 +17,19 @@ public static class ItemTree
     public const string GroupGlyph = "";
     public const string PathSeparator = " › ";
 
+    /// <summary>グループの入れ子の上限（リングとしては カテゴリ＋中身＋グループ3段 ＝ 最大5段）。</summary>
+    public const int MaxGroupDepth = 3;
+
+    public static string GroupDepthMessage => $"グループの中に作れるグループは {MaxGroupDepth} 段までです。";
+
+    /// <summary>まとまりの深さ（カテゴリ直下 = 0、グループの中 = そのグループまでの段数）。</summary>
+    public static int Depth(AppSettings s, string? groupId)
+    {
+        if (groupId == null) return 0;
+        var g = s.Items.FirstOrDefault(i => i.Id == groupId && i.Type == ItemType.Group);
+        return g == null ? 0 : Ancestors(s, g).Count;
+    }
+
     public static bool IsLaunchable(LaunchItem item) => item.Type is not (ItemType.Group or ItemType.Link);
 
     /// <summary>まとまりの直下にある項目（並び順）。存在しないグループを指す項目はカテゴリ直下として扱う。</summary>

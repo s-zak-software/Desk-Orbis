@@ -45,6 +45,9 @@ public partial class OrbitWindow : Window
     private const int RingSlots = 8;
     private const double SlotAngle = 360.0 / RingSlots;
     private const double AnimMs = 160;
+    private const double TransitionMs = 250;   // 階層を移るときの動き（目で追える長さ）
+    private const double DimOpacity = 0.42;    // 選んでいない項目の明るさ
+    private const double TrailTop = 16;        // 軌跡バーの位置（円の上部）
 
     /// <summary>カテゴリ配置の優先順: 上→右→下→左→右上→右下→左下→左上。</summary>
     private static readonly int[] SlotPriority = { 0, 2, 4, 6, 1, 3, 5, 7 };
@@ -69,6 +72,8 @@ public partial class OrbitWindow : Window
     private static readonly SolidColorBrush ErrorText = MakeBrush("#FFFFB4AB");
     private static readonly SolidColorBrush InfoFill = MakeBrush("#F0222A36");
     private static readonly SolidColorBrush GroupStroke = MakeBrush("#995AB0FF");
+    private static readonly SolidColorBrush SpokeStroke = MakeBrush("#805AB0FF");
+    private static readonly SolidColorBrush TrailFill = MakeBrush("#F0222731");
     private static readonly FontFamily IconFont = new("Segoe Fluent Icons, Segoe MDL2 Assets");
     private static readonly DropShadowEffect FocusGlow = MakeGlow();
 
@@ -116,6 +121,10 @@ public partial class OrbitWindow : Window
         public required TextBlock Label { get; init; }
         public required Brush BaseStroke { get; init; }
         public NodeState? State { get; set; }
+        /// <summary>カルーセルの端でのフェード（配置で決まる）。</summary>
+        public double BaseOpacity { get; set; } = 1;
+        /// <summary>選んでいない項目を暗くする係数（1 = 通常）。</summary>
+        public double Dim { get; set; } = 1;
     }
 
     /// <summary>回転用の簡易トゥイーン（イーズアウト）。</summary>
@@ -124,14 +133,16 @@ public partial class OrbitWindow : Window
         private readonly Action<double> _apply;
         private double _from;
         private double _startMs;
+        private double _durationMs = AnimMs;
 
         public Tween(Action<double> apply) => _apply = apply;
 
         public bool Active { get; private set; }
         public double Target { get; private set; }
 
-        public void Start(double from, double to, double nowMs)
+        public void Start(double from, double to, double nowMs, double durationMs = AnimMs)
         {
+            _durationMs = durationMs;
             _from = from;
             Target = to;
             _startMs = nowMs;
@@ -148,7 +159,7 @@ public partial class OrbitWindow : Window
         public void Update(double nowMs)
         {
             if (!Active) return;
-            double t = Math.Min(1, (nowMs - _startMs) / AnimMs);
+            double t = Math.Min(1, (nowMs - _startMs) / _durationMs);
             double eased = 1 - Math.Pow(1 - t, 3);
             _apply(_from + (Target - _from) * eased);
             if (t >= 1) Active = false;
@@ -162,6 +173,22 @@ public partial class OrbitWindow : Window
     private readonly Tween _outerTween;
     private readonly Tween _innerItemsTween;   // 階層表示中の内側リングの回転
     private readonly Tween _groupAnchorTween;  // 階層表示中の内側リングの基準角
+
+    // ---- 階層を移るときの動き（案C） ----
+    private enum Transition { None, Enter, Back }
+    private Transition _transition;
+    private double _transProgress = 1;          // 0 → 1（イーズアウト済み）
+    private readonly Tween _transTween;
+    private Point _spawnOrigin;                  // 深く入るとき、外周の中身が広がり始める位置
+    private readonly Canvas _ghostLayer = new(); // 消えていく階層を一時的に表示する
+    private readonly ScaleTransform _ghostScale = new(1, 1, 0, 0);
+    private int _ghostGeneration;
+    private readonly ScaleTransform _innerLayerScale = new(1, 1, 0, 0);
+
+    // ---- つながりの線と軌跡（案B） ----
+    private readonly Polyline _spoke = new();
+    private readonly Border _trail = new();
+    private readonly StackPanel _trailItems = new() { Orientation = Orientation.Horizontal };
     private bool _renderingHooked;
 
     private readonly Ellipse _disc = new();
@@ -226,6 +253,7 @@ public partial class OrbitWindow : Window
         _outerTween = new Tween(v => { _outerPos = v; LayoutOuter(); });
         _innerItemsTween = new Tween(v => { _innerItemsPos = v; LayoutInnerItems(); LayoutOuter(); });
         _groupAnchorTween = new Tween(v => { _groupAnchor = v; LayoutInnerItems(); LayoutOuter(); });
+        _transTween = new Tween(v => { _transProgress = v; LayoutInnerItems(); LayoutOuter(); });
         _outerRing = Ring(OuterRadius);
         InitializeComponent();
 
@@ -254,6 +282,7 @@ public partial class OrbitWindow : Window
     public void Open()
     {
         ResetSearch();
+        EndTransition();
         CancelHover();
         HideMessage();
         _selected = null;
@@ -383,6 +412,23 @@ public partial class OrbitWindow : Window
 
         Root.Children.Add(_innerRing);
 
+        // ハブ → 選んだ項目 → 外周の中心 を結ぶ線（親子関係を見せる）
+        _spoke.Stroke = SpokeStroke;
+        _spoke.StrokeThickness = 2;
+        _spoke.StrokeLineJoin = PenLineJoin.Round;
+        _spoke.IsHitTestVisible = false;
+        _spoke.Visibility = Visibility.Collapsed;
+        Root.Children.Add(_spoke);
+
+        // 消えていく階層（中央へ縮みながら消える）
+        _ghostLayer.RenderTransform = _ghostScale;
+        _ghostLayer.IsHitTestVisible = false;
+        Root.Children.Add(_ghostLayer);
+
+        _innerLayerScale.CenterX = Center;
+        _innerLayerScale.CenterY = Center;
+        _innerLayer.RenderTransform = _innerLayerScale;
+
         _outerLayer.RenderTransform = _outerScale;
         _outerLayer.Children.Add(_outerRing);
         _outerLayer.Children.Add(_outerItems);
@@ -436,7 +482,6 @@ public partial class OrbitWindow : Window
         OnClick(_hub, () =>
         {
             if (_selected == null) OpenSearch("");
-            else if (InGroupMode) SlideBack(keyboard: false);
             else GoHome();
         });
         Place(_hub, Center - HubRadius, Center - HubRadius);
@@ -466,6 +511,16 @@ public partial class OrbitWindow : Window
         _search.CloseRequested += CloseSearch;
         Place(_search, Center - 210, Center - 206);
         Root.Children.Add(_search);
+
+        // 軌跡バー（通ってきた階層。クリックでその階層へ戻る）
+        _trail.Background = TrailFill;
+        _trail.BorderBrush = NodeStroke;
+        _trail.BorderThickness = new Thickness(1);
+        _trail.CornerRadius = new CornerRadius(14);
+        _trail.Padding = new Thickness(4, 2, 4, 2);
+        _trail.Child = _trailItems;
+        _trail.Visibility = Visibility.Collapsed;
+        Root.Children.Add(_trail);
 
         Root.Children.Add(_message);
     }
@@ -565,6 +620,10 @@ public partial class OrbitWindow : Window
     private double _innerItemsPos;
     private int _innerCenter;
     private ItemNode? _hoverInner;
+    private ItemNode? _hoverOuter;   // 外周のグループ（マウスを乗せると中へ）
+
+    /// <summary>外周のグループは開くとリング全体が動くため、横切っただけで開かないよう少し長めに待つ。</summary>
+    private const int OuterGroupHoverMinMs = 250;
 
     private bool InGroupMode => _innerSelected != null;
 
@@ -722,22 +781,121 @@ public partial class OrbitWindow : Window
     // グループの階層表示（リングを1段ずつ内側へずらす）
     // =====================================================================
 
-    private void SetInnerMode(bool group)
+    /// <summary>
+    /// 内側をカテゴリのリングにするか、階層（項目）のリングにするか。
+    /// animate のときは、カテゴリのリングを中央へ縮めて消す／中央から広げて出す。
+    /// </summary>
+    private void SetInnerMode(bool group, bool animate = false)
     {
-        _innerLayer.Visibility = group ? Visibility.Collapsed : Visibility.Visible;
-        _innerItemsLayer.Visibility = group ? Visibility.Visible : Visibility.Collapsed;
+        bool anim = animate && AnimationEnabled;
+        if (group)
+        {
+            _innerItemsLayer.Visibility = Visibility.Visible;
+            SetNow(_innerItemsLayer, OpacityProperty, 1);
+            if (anim && _innerLayer.Visibility == Visibility.Visible)
+            {
+                _innerLayer.IsHitTestVisible = false;
+                var fade = new DoubleAnimation(1, 0, new Duration(TimeSpan.FromMilliseconds(TransitionMs)));
+                fade.Completed += (_, _) => { if (InGroupMode) _innerLayer.Visibility = Visibility.Collapsed; };
+                _innerLayer.BeginAnimation(OpacityProperty, fade);
+                Animate(_innerLayerScale, ScaleTransform.ScaleXProperty, 1, 0.55, TransitionMs);
+                Animate(_innerLayerScale, ScaleTransform.ScaleYProperty, 1, 0.55, TransitionMs);
+            }
+            else
+            {
+                _innerLayer.Visibility = Visibility.Collapsed;
+            }
+        }
+        else
+        {
+            _innerItemsLayer.Visibility = Visibility.Collapsed;
+            _innerLayer.Visibility = Visibility.Visible;
+            _innerLayer.IsHitTestVisible = true;
+            if (anim)
+            {
+                Animate(_innerLayer, OpacityProperty, 0, 1, TransitionMs);
+                Animate(_innerLayerScale, ScaleTransform.ScaleXProperty, 0.55, 1, TransitionMs);
+                Animate(_innerLayerScale, ScaleTransform.ScaleYProperty, 0.55, 1, TransitionMs);
+            }
+            else
+            {
+                SetNow(_innerLayer, OpacityProperty, 1);
+                SetNow(_innerLayerScale, ScaleTransform.ScaleXProperty, 1);
+                SetNow(_innerLayerScale, ScaleTransform.ScaleYProperty, 1);
+            }
+        }
     }
 
     /// <summary>カテゴリのリング表示に戻す（状態のみ。外周は呼び出し側で作り直す）。</summary>
-    private void ResetGroupMode()
+    private void ResetGroupMode(bool animate = false)
     {
         _innerSelected = null;
         _innerPath.Clear();
         _innerNodes.Clear();
         _innerItemsLayer.Children.Clear();
         _hoverInner = null;
-        SetInnerMode(false);
+        SetInnerMode(false, animate);
     }
+
+    /// <summary>階層を移る動きを始める（Enter: 深く入る、Back: 戻る）。</summary>
+    private void StartTransition(Transition kind)
+    {
+        _transition = kind;
+        _transTween.Jump(0);
+        if (AnimationEnabled) AnimateTween(_transTween, 0, 1, TransitionMs);
+        else _transTween.Jump(1);
+    }
+
+    private void EndTransition()
+    {
+        _transition = Transition.None;
+        _transTween.Jump(1);
+        ClearGhost();
+    }
+
+    /// <summary>消えていく階層の部品を一時レイヤーへ移し、center へ縮めながら消す。</summary>
+    private void MoveToGhost(Panel source, Point center, double toScale)
+    {
+        ClearGhost();
+        var children = source.Children.Cast<UIElement>().ToList();
+        source.Children.Clear();
+        if (!AnimationEnabled) return;
+
+        foreach (var c in children)
+        {
+            c.IsHitTestVisible = false;
+            _ghostLayer.Children.Add(c);
+        }
+        int generation = ++_ghostGeneration;
+        _ghostScale.CenterX = center.X;
+        _ghostScale.CenterY = center.Y;
+        var fade = new DoubleAnimation(1, 0, new Duration(TimeSpan.FromMilliseconds(TransitionMs * 0.8)));
+        fade.Completed += (_, _) => { if (generation == _ghostGeneration) ClearGhost(); };
+        _ghostLayer.BeginAnimation(OpacityProperty, fade);
+        Animate(_ghostScale, ScaleTransform.ScaleXProperty, 1, toScale, TransitionMs * 0.8);
+        Animate(_ghostScale, ScaleTransform.ScaleYProperty, 1, toScale, TransitionMs * 0.8);
+    }
+
+    private void ClearGhost()
+    {
+        _ghostGeneration++;
+        _ghostLayer.Children.Clear();
+        SetNow(_ghostLayer, OpacityProperty, 1);
+        SetNow(_ghostScale, ScaleTransform.ScaleXProperty, 1);
+        SetNow(_ghostScale, ScaleTransform.ScaleYProperty, 1);
+    }
+
+    private void ShowOuterNow()
+    {
+        SetNow(_outerLayer, OpacityProperty, 1);
+        SetNow(_outerScale, ScaleTransform.ScaleXProperty, 1);
+        SetNow(_outerScale, ScaleTransform.ScaleYProperty, 1);
+    }
+
+    private static double Lerp(double a, double b, double t) => a + (b - a) * t;
+
+    private static Point ShellCenter(Border shell, double radius) =>
+        new(Canvas.GetLeft(shell) + radius, Canvas.GetTop(shell) + radius);
 
     /// <summary>内側のリングに、指定したまとまりの項目を並べる（カテゴリと同じ大きさのボタン）。</summary>
     private void BuildInnerItemNodes(Category cat, string? containerId)
@@ -809,16 +967,26 @@ public partial class OrbitWindow : Window
     {
         int n = _innerNodes.Count;
         if (!InGroupMode || n == 0) return;
+        // 深く入るとき: 外周にあった項目が内側の半径へ移る。戻るとき: 1つ上の階層が中央から広がって出る
+        double radius = InnerRadius, fade = 1;
+        if (_transition == Transition.Enter) radius = Lerp(OuterRadius, InnerRadius, _transProgress);
+        else if (_transition == Transition.Back)
+        {
+            radius = Lerp(HubRadius + 16, InnerRadius, _transProgress);
+            fade = _transProgress;
+        }
+
         foreach (var node in _innerNodes)
         {
             double k = RingOffset(node.Index, _innerItemsPos, n);
-            double opacity = RingOpacity(k, n);
-            var (x, y) = Polar(InnerRadius, _groupAnchor + k * SlotAngle);
+            node.BaseOpacity = RingOpacity(k, n) * fade;
+            var (x, y) = Polar(radius, _groupAnchor + k * SlotAngle);
             Place(node.Shell, x - CategoryRadius, y - CategoryRadius);
-            node.Shell.Opacity = opacity;
-            node.Shell.IsHitTestVisible = opacity > 0.5;
+            node.Shell.Opacity = node.BaseOpacity * node.Dim;
+            node.Shell.IsHitTestVisible = node.BaseOpacity > 0.5;
             if (node.Item.Id == _innerSelected!.Id) PlaceCentered(_categoryFocusRing, x, y);
         }
+        UpdateSpoke();
     }
 
     private void ApplyInnerStyle(ItemNode node)
@@ -835,6 +1003,9 @@ public partial class OrbitWindow : Window
             NodeState.Selected => Accent,
             _ => TextDim,
         };
+        // 選んでいない項目は暗く（マウスを乗せたときは明るく）
+        node.Dim = selected || state == NodeState.Hover ? 1 : DimOpacity;
+        node.Shell.Opacity = node.BaseOpacity * node.Dim;
     }
 
     private void AnimateInnerIn()
@@ -844,43 +1015,56 @@ public partial class OrbitWindow : Window
     }
 
     /// <summary>
-    /// 外周のグループに入る: 外周の項目がそのままの向きで内側のリングへ移り、外周にグループの中身を出す。
+    /// 外周のグループに入る: 外周の項目がそのままの向きで内側のリングへ移り、
+    /// グループの中身はグループの位置から扇形に広がって外周に並ぶ。それまでの内側は中央へ縮んで消える。
     /// </summary>
     private void EnterGroup(ItemNode groupNode, bool keyboard)
     {
         if (_selected == null || !groupNode.IsGroup) return;
         CancelHover();
+        EndTransition();
         double angle = OuterNodeAngle(groupNode);
         string? containerId = OuterContainerId; // グループがあったまとまり（＝今の外周）
-        if (InGroupMode) _innerPath.Add(new InnerFrame(_innerSelected!, _groupAnchor, _innerCenter));
+        bool fromCategories = !InGroupMode;
+        if (InGroupMode)
+        {
+            _innerPath.Add(new InnerFrame(_innerSelected!, _groupAnchor, _innerCenter));
+            MoveToGhost(_innerItemsLayer, new Point(Center, Center), 0.55);
+        }
 
         _innerSelected = groupNode.Item;
         BuildInnerItemNodes(_selected.Category, containerId);
         _innerCenter = Math.Max(0, _innerNodes.FindIndex(n => n.Item.Id == groupNode.Item.Id));
         _innerItemsTween.Jump(_innerCenter);
         _groupAnchorTween.Jump(angle);
-        SetInnerMode(true);
+        SetInnerMode(true, animate: fromCategories);
 
+        _spawnOrigin = new Point(Polar(InnerRadius, angle).x, Polar(InnerRadius, angle).y);
         _level = keyboard ? Level.Item : Level.Category;
         BuildItemNodes(_selected.Category);
-        AnimateOuterIn();
-        AnimateInnerIn();
+        ShowOuterNow();
         RefreshFocus();
+        StartTransition(Transition.Enter);
     }
 
     /// <summary>
-    /// 1段上の階層へ戻る: 内側のリングの項目が外周へ戻り、内側に1つ上の階層（最上段ならカテゴリ）を出す。
+    /// 1段上の階層へ戻る: 外周の中身は選んでいたグループへ吸い込まれるように消え、
+    /// 内側のリングの項目が外周へ戻り、内側には1つ上の階層（最上段ならカテゴリ）が中央から広がって出る。
     /// </summary>
     private void SlideBack(bool keyboard)
     {
         if (_selected == null || !InGroupMode) return;
         CancelHover();
+        EndTransition();
         var leaving = _innerSelected!;
-        double leavingAngle = InnerSelectedNode is { } sel ? InnerNodeAngle(sel) : OuterAnchor;
+        var leavingNode = InnerSelectedNode;
+        double leavingAngle = leavingNode != null ? InnerNodeAngle(leavingNode) : OuterAnchor;
+        var leavingPos = leavingNode != null ? ShellCenter(leavingNode.Shell, CategoryRadius) : new Point(Center, Center);
+        MoveToGhost(_outerItems, leavingPos, 0.3);
 
         if (_innerPath.Count == 0)
         {
-            ResetGroupMode(); // カテゴリのリングに戻る
+            ResetGroupMode(animate: true); // カテゴリのリングに戻る
         }
         else
         {
@@ -905,8 +1089,20 @@ public partial class OrbitWindow : Window
             _outerTween.Jump(center);
         }
         _level = keyboard ? Level.Item : Level.Category;
-        AnimateOuterIn();
-        if (InGroupMode) AnimateInnerIn();
+        ShowOuterNow();
+        RefreshFocus();
+        StartTransition(Transition.Back);
+    }
+
+    /// <summary>今の深さ（0 = カテゴリの直下、1 以上 = グループの中）。</summary>
+    private int CurrentDepth => InGroupMode ? _innerPath.Count + 1 : 0;
+
+    /// <summary>軌跡バーから、指定した深さの階層へ一気に戻る。</summary>
+    private void JumpToDepth(int depth)
+    {
+        if (_selected == null) return;
+        while (CurrentDepth > depth && InGroupMode) SlideBack(keyboard: false);
+        _level = Level.Category;
         RefreshFocus();
     }
 
@@ -914,6 +1110,7 @@ public partial class OrbitWindow : Window
     private void SelectInnerSibling(ItemNode node)
     {
         if (_selected == null) return;
+        EndTransition();
         _innerSelected = node.Item;
         _level = Level.Category;
         BuildItemNodes(_selected.Category);
@@ -1114,6 +1311,7 @@ public partial class OrbitWindow : Window
             var (x, y) = Polar(InnerRadius, slot * SlotAngle + _innerRotation);
             Place(dot, x - 3, y - 3);
         }
+        UpdateSpoke();
     }
 
     /// <summary>
@@ -1138,7 +1336,15 @@ public partial class OrbitWindow : Window
             double outside = Math.Max(0, Math.Max(kMin - k, k - kMax));
             double opacity = n == RingSlots ? 1 : Math.Clamp(1 - 2 * outside, 0, 1);
 
-            var (x, y) = Polar(OuterRadius, anchor + k * SlotAngle);
+            // 深く入るとき: グループの位置から扇形に広がる。戻るとき: 内側の半径から外周へ移る
+            double radius = _transition == Transition.Back ? Lerp(InnerRadius, OuterRadius, _transProgress) : OuterRadius;
+            var (x, y) = Polar(radius, anchor + k * SlotAngle);
+            if (_transition == Transition.Enter)
+            {
+                x = Lerp(_spawnOrigin.X, x, _transProgress);
+                y = Lerp(_spawnOrigin.Y, y, _transProgress);
+                opacity *= _transProgress;
+            }
             Place(node.Shell, x - ItemRadius, y - ItemRadius);
             Place(node.LabelHost, x - 60, y + ItemRadius * FocusScale + 4);
             node.Shell.Opacity = opacity;
@@ -1151,6 +1357,7 @@ public partial class OrbitWindow : Window
                 _itemFocusRing.Opacity = opacity;
             }
         }
+        UpdateSpoke();
     }
 
     // =====================================================================
@@ -1159,6 +1366,7 @@ public partial class OrbitWindow : Window
 
     private void SelectCategory(CategoryNode node)
     {
+        EndTransition();
         _level = Level.Category;
         if (node == _selected)
         {
@@ -1188,6 +1396,7 @@ public partial class OrbitWindow : Window
 
     private void GoHome()
     {
+        EndTransition();
         var prev = _selected;
         _selected = null;
         _level = Level.Home;
@@ -1479,6 +1688,9 @@ public partial class OrbitWindow : Window
         var settings = _getSettings();
         if (!settings.HoverExpand) return;
 
+        // 外周のグループにマウスを乗せると、その中へ入る（クリックで実行する項目以外はホバーで展開）
+        if (HoverOuterGroup(e.GetPosition(Root), settings)) return;
+
         if (InGroupMode)
         {
             HoverInGroup(e.GetPosition(Root), settings);
@@ -1507,6 +1719,13 @@ public partial class OrbitWindow : Window
     private void CommitHover()
     {
         _hoverTimer.Stop();
+        if (_hoverOuter != null)
+        {
+            var outer = _hoverOuter;
+            _hoverOuter = null;
+            if (IsVisible && _items.Contains(outer) && ItemAt(Mouse.GetPosition(Root)) == outer) EnterGroup(outer, keyboard: false);
+            return;
+        }
         if (_hoverInner != null)
         {
             var inner = _hoverInner;
@@ -1526,6 +1745,25 @@ public partial class OrbitWindow : Window
         _hoverTimer.Stop();
         _hoverCandidate = null;
         _hoverInner = null;
+        _hoverOuter = null;
+    }
+
+    /// <summary>外周のグループへのホバー。グループの上なら待ち時間の後に中へ入る。扱ったら true。</summary>
+    private bool HoverOuterGroup(Point p, AppSettings settings)
+    {
+        var node = ItemAt(p);
+        if (node == null || !node.IsGroup)
+        {
+            if (_hoverOuter != null) CancelHover(); // グループから離れたら取り消す
+            return false;
+        }
+        if (node == _hoverOuter) return true;
+
+        CancelHover();
+        _hoverOuter = node;
+        _hoverTimer.Interval = TimeSpan.FromMilliseconds(Math.Max(settings.HoverDelayMs, OuterGroupHoverMinMs));
+        _hoverTimer.Start();
+        return true;
     }
 
     private CategoryNode? CategoryAt(Point p)
@@ -1634,6 +1872,11 @@ public partial class OrbitWindow : Window
         var v = visible ? Visibility.Visible : Visibility.Collapsed;
         _innerLayer.Visibility = visible && !InGroupMode ? Visibility.Visible : Visibility.Collapsed;
         _innerItemsLayer.Visibility = visible && InGroupMode ? Visibility.Visible : Visibility.Collapsed;
+        if (!visible)
+        {
+            _spoke.Visibility = Visibility.Collapsed;
+            _trail.Visibility = Visibility.Collapsed;
+        }
         _innerRing.Visibility = v;
         _hub.Visibility = v;
         if (!visible) _categoryFocusRing.Visibility = Visibility.Collapsed;
@@ -1931,6 +2174,11 @@ public partial class OrbitWindow : Window
     private void AddGroup(string categoryId, string? groupId)
     {
         if (!EnsureEditable()) return;
+        if (ItemTree.Depth(_getSettings(), groupId) >= ItemTree.MaxGroupDepth)
+        {
+            ShowMessage(ItemTree.GroupDepthMessage, isError: false);
+            return;
+        }
         var location = ContainerLabel(_getSettings(), categoryId, groupId);
         var dlg = new CategoryEditDialog("グループの追加", location, null, null) { Owner = this };
         if (WithDialog(() => dlg.ShowDialog()) != true) return;
@@ -2121,6 +2369,7 @@ public partial class OrbitWindow : Window
 
         ApplyShellState(node.Shell, state, NodeStroke, node.State);
         node.State = state;
+        node.Shell.Opacity = _selected != null && node != _selected && state != NodeState.Hover ? DimOpacity : 1;
         node.Glyph.Foreground = state switch
         {
             NodeState.Focused => TextOnFocus,
@@ -2192,6 +2441,8 @@ public partial class OrbitWindow : Window
     /// </summary>
     private void UpdateHub()
     {
+        UpdateTrail();
+        UpdateSpoke();
         _hub.Cursor = Cursors.Hand;
         if (_selected == null)
         {
@@ -2214,11 +2465,11 @@ public partial class OrbitWindow : Window
         bool inGroup = InGroupMode;
         if (_hubHover)
         {
-            // グループの中ではクリックで1つ外側へ、カテゴリの直下ではホームへ
+            // カテゴリの直下でもグループの中でも、クリックでホームへ（1段戻るのは軌跡バーか Esc）
             _hub.Background = HoverFill;
-            _hubGlyph.Text = inGroup ? "\uE72B" : "\uE80F";
+            _hubGlyph.Text = "\uE80F";
             _hubGlyph.Visibility = Visibility.Visible;
-            _hubTitle.Text = inGroup ? "戻る" : "ホームへ";
+            _hubTitle.Text = "ホームへ";
             _hubSub.Text = "";
             return;
         }
@@ -2234,6 +2485,129 @@ public partial class OrbitWindow : Window
             : n > RingSlots ? $"{FocusedIndex + 1} / {n}"
             : inGroup ? $"{parentName} の中"
             : "";
+    }
+
+    // =====================================================================
+    // つながりの線と軌跡（案B）
+    // =====================================================================
+
+    /// <summary>ハブ → 選んだ項目（内側） → 外周の中心 を線で結ぶ。</summary>
+    private void UpdateSpoke()
+    {
+        if (_selected == null || _searchActive)
+        {
+            _spoke.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        Point inner;
+        if (InGroupMode)
+        {
+            if (InnerSelectedNode is not { } sel)
+            {
+                _spoke.Visibility = Visibility.Collapsed;
+                return;
+            }
+            inner = ShellCenter(sel.Shell, CategoryRadius);
+        }
+        else
+        {
+            var (x, y) = Polar(InnerRadius, _selected.Slot * SlotAngle + _innerRotation);
+            inner = new Point(x, y);
+        }
+
+        double dx = inner.X - Center, dy = inner.Y - Center;
+        double len = Math.Sqrt(dx * dx + dy * dy);
+        if (len < 1)
+        {
+            _spoke.Visibility = Visibility.Collapsed;
+            return;
+        }
+        var points = new PointCollection { new(Center + dx / len * HubRadius, Center + dy / len * HubRadius), inner };
+        if (FocusedNode is { } focused && focused.Shell.Opacity > 0.05)
+            points.Add(ShellCenter(focused.Shell, ItemRadius));
+        _spoke.Points = points;
+        _spoke.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>
+    /// 軌跡バー: ⌂ › カテゴリ › グループ … を円の上部に表示する。クリックでその階層へ戻る。
+    /// 深い場合は途中を「…」にまとめる（最初のカテゴリと最後の2段を残す）。
+    /// </summary>
+    private void UpdateTrail()
+    {
+        if (_selected == null || _searchActive)
+        {
+            _trail.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        var entries = new List<(string Glyph, string Text, Action? Action)>
+        {
+            (_selected.Category.Glyph, _selected.Category.Name, () => JumpToDepth(0)),
+        };
+        for (int i = 0; i < _innerPath.Count; i++)
+        {
+            int depth = i + 1;
+            var g = _innerPath[i].Item;
+            entries.Add((string.IsNullOrEmpty(g.Icon) ? ItemTree.GroupGlyph : g.Icon!, g.Name, () => JumpToDepth(depth)));
+        }
+        if (InGroupMode && _innerSelected!.Type == ItemType.Group)
+        {
+            int depth = _innerPath.Count + 1;
+            entries.Add((string.IsNullOrEmpty(_innerSelected.Icon) ? ItemTree.GroupGlyph : _innerSelected.Icon!, _innerSelected.Name, () => JumpToDepth(depth)));
+        }
+        if (entries.Count > 4)
+            entries = new[] { entries[0], ("", "…", (Action?)null) }.Concat(entries.Skip(entries.Count - 2)).ToList();
+
+        _trailItems.Children.Clear();
+        _trailItems.Children.Add(TrailChip("\uE80F", "", GoHome, isCurrent: false));
+        for (int i = 0; i < entries.Count; i++)
+        {
+            _trailItems.Children.Add(new TextBlock
+            {
+                Text = "›", Foreground = TextDim, FontSize = 12, Margin = new Thickness(3, 0, 3, 1),
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+            var (glyph, text, action) = entries[i];
+            _trailItems.Children.Add(TrailChip(glyph, text, action, isCurrent: i == entries.Count - 1));
+        }
+
+        _trail.Visibility = Visibility.Visible;
+        _trail.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        double width = Math.Min(_trail.DesiredSize.Width, WindowSize - 120);
+        _trail.MaxWidth = WindowSize - 120;
+        Place(_trail, Center - width / 2, TrailTop);
+    }
+
+    private FrameworkElement TrailChip(string glyph, string text, Action? action, bool isCurrent)
+    {
+        var panel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        if (glyph.Length > 0)
+            panel.Children.Add(new TextBlock
+            {
+                Text = glyph, FontFamily = IconFont, FontSize = 11, VerticalAlignment = VerticalAlignment.Center,
+                Foreground = isCurrent ? Accent : TextDim, Margin = new Thickness(0, 0, text.Length > 0 ? 4 : 0, 0),
+            });
+        if (text.Length > 0)
+            panel.Children.Add(new TextBlock
+            {
+                Text = text, FontSize = 11, MaxWidth = 110, TextTrimming = TextTrimming.CharacterEllipsis,
+                VerticalAlignment = VerticalAlignment.Center,
+                Foreground = isCurrent ? Accent : TextMain,
+                FontWeight = isCurrent ? FontWeights.SemiBold : FontWeights.Normal,
+            });
+
+        var chip = new Border { Child = panel, CornerRadius = new CornerRadius(10), Padding = new Thickness(7, 3, 7, 3), Background = Brushes.Transparent };
+        if (action != null && !isCurrent)
+        {
+            chip.Cursor = Cursors.Hand;
+            chip.ToolTip = text.Length > 0 ? $"「{text}」へ戻る" : "ホームへ";
+            chip.MouseEnter += (_, _) => chip.Background = HoverFill;
+            chip.MouseLeave += (_, _) => chip.Background = Brushes.Transparent;
+            OnClick(chip, () => { CancelHover(); action(); });
+        }
+        return chip;
     }
 
     private void ShowMessage(string text, bool isError = true)
@@ -2257,14 +2631,14 @@ public partial class OrbitWindow : Window
     // アニメーション
     // =====================================================================
 
-    private void AnimateTween(Tween tween, double current, double target)
+    private void AnimateTween(Tween tween, double current, double target, double durationMs = AnimMs)
     {
         if (!AnimationEnabled)
         {
             tween.Jump(target);
             return;
         }
-        tween.Start(current, target, _clock.Elapsed.TotalMilliseconds);
+        tween.Start(current, target, _clock.Elapsed.TotalMilliseconds, durationMs);
         if (!_renderingHooked)
         {
             CompositionTarget.Rendering += OnRendering;
@@ -2278,8 +2652,9 @@ public partial class OrbitWindow : Window
         _innerTween.Update(now);
         _innerItemsTween.Update(now);
         _groupAnchorTween.Update(now);
+        _transTween.Update(now);
         _outerTween.Update(now);
-        if (!_innerTween.Active && !_outerTween.Active && !_innerItemsTween.Active && !_groupAnchorTween.Active)
+        if (!_innerTween.Active && !_outerTween.Active && !_innerItemsTween.Active && !_groupAnchorTween.Active && !_transTween.Active)
         {
             CompositionTarget.Rendering -= OnRendering;
             _renderingHooked = false;
@@ -2300,12 +2675,12 @@ public partial class OrbitWindow : Window
         }
     }
 
-    private static void Animate(IAnimatable target, DependencyProperty dp, double? from, double to)
+    private static void Animate(IAnimatable target, DependencyProperty dp, double? from, double to, double durationMs = AnimMs)
     {
         var anim = new DoubleAnimation
         {
             To = to,
-            Duration = new Duration(TimeSpan.FromMilliseconds(AnimMs)),
+            Duration = new Duration(TimeSpan.FromMilliseconds(durationMs)),
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
         };
         if (from.HasValue) anim.From = from.Value;

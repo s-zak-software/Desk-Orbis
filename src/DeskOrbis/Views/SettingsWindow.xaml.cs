@@ -303,6 +303,11 @@ public partial class SettingsWindow : Window
     {
         var cat = CurrentCategory;
         if (cat == null) return;
+        if (_groupPath.Count >= ItemTree.MaxGroupDepth)
+        {
+            MessageBox.Show(this, ItemTree.GroupDepthMessage, "グループの追加", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
 
         var dlg = new CategoryEditDialog("グループの追加", CurrentLocationLabel(), null, null) { Owner = this };
         if (dlg.ShowDialog() != true) return;
