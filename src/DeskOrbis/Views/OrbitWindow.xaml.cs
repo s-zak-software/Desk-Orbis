@@ -183,6 +183,7 @@ public partial class OrbitWindow : Window
     private int _outerCenter;        // 第2リングの論理位置。アンカーにある項目 = _outerCenter mod n
     private Point? _lastMouse;
     private CategoryNode? _hoverCandidate;
+    private bool _hubHover;   // 実際にマウスを動かして中央ハブに乗せているか
     private bool _allowClose;
 
     public OrbitWindow(Func<AppSettings> getSettings, IconProvider icons)
@@ -243,6 +244,7 @@ public partial class OrbitWindow : Window
         NativeMethods.SetForegroundWindow(new WindowInteropHelper(this).Handle);
         Focus();
         _lastMouse = CursorInWindow();
+        _hubHover = false; // 開いた直後はポインターを中央に移しただけなので、ホバー扱いしない
 
         if (AnimationEnabled)
         {
@@ -263,6 +265,7 @@ public partial class OrbitWindow : Window
         if (!IsVisible) return;
         CancelHover();
         HideMessage();
+        ShowPointer();
         Hide();
     }
 
@@ -352,10 +355,11 @@ public partial class OrbitWindow : Window
 
         // 中央ハブ
         _hubGlyph.FontFamily = IconFont;
-        _hubGlyph.FontSize = 13;
-        _hubGlyph.Foreground = TextDim;
+        _hubGlyph.FontSize = 18;
+        _hubGlyph.Foreground = TextMain;
+        _hubGlyph.Margin = new Thickness(0, 0, 0, 2);
         _hubGlyph.HorizontalAlignment = HorizontalAlignment.Center;
-        _hubGlyph.Text = ""; // 戻る
+        _hubGlyph.Text = ""; // ホーム（マウスを乗せたときだけ表示）
 
         _hubTitle.FontSize = 13;
         _hubTitle.FontWeight = FontWeights.SemiBold;
@@ -382,8 +386,12 @@ public partial class OrbitWindow : Window
             VerticalAlignment = VerticalAlignment.Center,
             Children = { _hubGlyph, _hubTitle, _hubSub },
         };
-        _hub.MouseEnter += (_, _) => { if (_selected != null) _hub.Background = HoverFill; };
-        _hub.MouseLeave += (_, _) => _hub.Background = NodeFill;
+        _hub.MouseLeave += (_, _) =>
+        {
+            if (!_hubHover) return;
+            _hubHover = false;
+            UpdateHub();
+        };
         OnClick(_hub, () => { if (_selected != null) GoHome(); });
         Place(_hub, Center - HubRadius, Center - HubRadius);
         Root.Children.Add(_hub);
@@ -718,6 +726,16 @@ public partial class OrbitWindow : Window
             default: return;
         }
         e.Handled = true;
+        if (IsVisible) HidePointer();
+    }
+
+    /// <summary>キーボード操作中はマウスポインターを隠す（このアプリのウィンドウ上のみ）。</summary>
+    private static void HidePointer() => Mouse.OverrideCursor = Cursors.None;
+
+    /// <summary>マウスを実際に動かしたとき、またはメニューを閉じたときに再表示する。</summary>
+    private static void ShowPointer()
+    {
+        if (Mouse.OverrideCursor != null) Mouse.OverrideCursor = null;
     }
 
     private void HandleDirection(double dir)
@@ -822,6 +840,16 @@ public partial class OrbitWindow : Window
         var p = e.GetPosition(this);
         if (_lastMouse is Point last && Math.Abs(p.X - last.X) < 0.5 && Math.Abs(p.Y - last.Y) < 0.5) return;
         _lastMouse = p;
+        ShowPointer();
+
+        var rootPos = e.GetPosition(Root);
+        double hx = rootPos.X - Center, hy = rootPos.Y - Center;
+        bool overHub = hx * hx + hy * hy <= HubRadius * HubRadius;
+        if (overHub != _hubHover)
+        {
+            _hubHover = overHub;
+            UpdateHub();
+        }
 
         var settings = _getSettings();
         if (!settings.HoverExpand) return;
@@ -964,6 +992,9 @@ public partial class OrbitWindow : Window
         }
     }
 
+    /// <summary>
+    /// 中央ハブ。通常は名前だけを表示し、カテゴリ選択中にマウスを乗せたときだけ「ホームへ」を示す。
+    /// </summary>
     private void UpdateHub()
     {
         if (_selected == null)
@@ -971,18 +1002,29 @@ public partial class OrbitWindow : Window
             _hubGlyph.Visibility = Visibility.Collapsed;
             _hubTitle.Text = "Desk-Orbis";
             _hubSub.Text = "";
+            _hub.Background = NodeFill;
             _hub.Cursor = null;
             return;
         }
 
-        _hubGlyph.Visibility = Visibility.Visible;
+        _hub.Cursor = Cursors.Hand;
+        if (_hubHover)
+        {
+            _hub.Background = HoverFill;
+            _hubGlyph.Visibility = Visibility.Visible;
+            _hubTitle.Text = "ホームへ";
+            _hubSub.Text = "";
+            return;
+        }
+
+        _hub.Background = NodeFill;
+        _hubGlyph.Visibility = Visibility.Collapsed;
         _hubTitle.Text = _selected.Category.Name;
         int n = _items.Count;
         _hubSub.Text = n == 0 ? "項目がありません"
             : _level == Level.Item ? _items[FocusedIndex].Item.Name
             : n > RingSlots ? $"{FocusedIndex + 1} / {n}"
             : "";
-        _hub.Cursor = Cursors.Hand;
     }
 
     private void ShowMessage(string text)
