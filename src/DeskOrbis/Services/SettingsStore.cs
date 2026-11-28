@@ -35,6 +35,115 @@ public sealed class SettingsStore
     public static AppSettings Clone(AppSettings settings) =>
         JsonSerializer.Deserialize<AppSettings>(JsonSerializer.Serialize(settings, JsonOptions), JsonOptions)!;
 
+    // =====================================================================
+    // 設定の移行（F15）
+    // =====================================================================
+
+    private const string ExportFormat = "desk-orbis-settings";
+    private const int ExportFormatVersion = 1;
+
+    /// <summary>エクスポートファイルの外側。中身の設定に、形式名と書き出した日時・アプリのバージョンを添える。</summary>
+    private sealed class ExportFile
+    {
+        public string Format { get; set; } = ExportFormat;
+        public int FormatVersion { get; set; } = ExportFormatVersion;
+        public string? AppVersion { get; set; }
+        public DateTime ExportedAt { get; set; }
+        public AppSettings? Settings { get; set; }
+    }
+
+    /// <summary>設定をファイルに書き出す（起動履歴と自動起動は含まない）。</summary>
+    public static void Export(AppSettings settings, string path)
+    {
+        var file = new ExportFile
+        {
+            AppVersion = typeof(SettingsStore).Assembly.GetName().Version?.ToString(3),
+            ExportedAt = DateTime.Now,
+            Settings = settings,
+        };
+        var temp = path + ".tmp";
+        File.WriteAllText(temp, JsonSerializer.Serialize(file, JsonOptions));
+        File.Move(temp, path, overwrite: true);
+    }
+
+    /// <summary>
+    /// 設定ファイルを読み込む。エクスポートしたファイルのほか、settings.json そのもの（バックアップ含む）も読める。
+    /// 読めなければ null と理由を返す。
+    /// </summary>
+    public static AppSettings? Import(string path, out string? error)
+    {
+        error = null;
+        try
+        {
+            var text = File.ReadAllText(path);
+            using var doc = JsonDocument.Parse(text, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                error = "Desk-Orbis の設定ファイルではありません。";
+                return null;
+            }
+
+            AppSettings? settings;
+            if (root.TryGetProperty("format", out var format) && format.GetString() == ExportFormat)
+            {
+                var file = JsonSerializer.Deserialize<ExportFile>(text, JsonOptions);
+                if (file?.FormatVersion > ExportFormatVersion)
+                {
+                    error = "新しいバージョンの Desk-Orbis で書き出されたファイルです。アプリを更新してから読み込んでください。";
+                    return null;
+                }
+                settings = file?.Settings;
+            }
+            else if (root.TryGetProperty("categories", out _))
+            {
+                settings = JsonSerializer.Deserialize<AppSettings>(text, JsonOptions); // settings.json そのもの
+            }
+            else
+            {
+                error = "Desk-Orbis の設定ファイルではありません。";
+                return null;
+            }
+
+            if (settings == null)
+            {
+                error = "設定の内容が空です。";
+                return null;
+            }
+            if (settings.SchemaVersion > AppSettings.CurrentSchemaVersion)
+            {
+                error = "新しいバージョンの Desk-Orbis の設定です。アプリを更新してから読み込んでください。";
+                return null;
+            }
+            settings.Categories ??= new();
+            settings.Items ??= new();
+            settings.SchemaVersion = AppSettings.CurrentSchemaVersion;
+            ItemTree.Normalize(settings);
+            return settings;
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            error = $"ファイルを読み込めませんでした: {ex.Message}";
+            return null;
+        }
+    }
+
+    /// <summary>今の設定をデータフォルダに控えておく（インポートで置き換える前など）。保存先を返す。</summary>
+    public string? BackupCurrent(string reason)
+    {
+        try
+        {
+            if (!File.Exists(FilePath)) return null;
+            var path = Path.Combine(DataDirectory, $"settings.before-{reason}-{DateTime.Now:yyyyMMdd-HHmmss}.json");
+            File.Copy(FilePath, path, overwrite: true);
+            return path;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
     public LoadResult Load()
     {
         Directory.CreateDirectory(DataDirectory);

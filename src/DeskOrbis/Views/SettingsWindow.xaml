@@ -121,6 +121,14 @@
                             <TextBlock x:Name="HistoryCountText" VerticalAlignment="Center" Margin="12,0,0,0" Opacity="0.7" />
                         </StackPanel>
 
+                        <TextBlock Text="設定の移行" FontWeight="SemiBold" FontSize="15" Margin="0,28,0,0" />
+                        <TextBlock TextWrapping="Wrap" Opacity="0.7" Margin="0,4,0,8"
+                                   Text="カテゴリ・項目・グループ・リンクと全般の設定をファイルに書き出し、別の PC などで読み込めます。起動履歴と自動起動の設定は含みません。読み込むと今の設定は置き換えられます（置き換える前の設定は自動でバックアップします）。" />
+                        <StackPanel Orientation="Horizontal">
+                            <Button Content="エクスポート..." MinWidth="130" Click="Export_Click" />
+                            <Button Content="インポート..." MinWidth="130" Margin="8,0,0,0" Click="Import_Click" />
+                        </StackPanel>
+
                         <TextBlock Text="設定ファイル" FontWeight="SemiBold" FontSize="15" Margin="0,28,0,0" />
                         <TextBlock x:Name="SettingsPathText" Opacity="0.7" TextWrapping="Wrap" Margin="0,4,0,0" />
                     </StackPanel>

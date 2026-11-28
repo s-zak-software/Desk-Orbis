@@ -46,6 +46,8 @@ public partial class SettingsWindow : Window
     private readonly Action _suspendHotkey;
     private readonly Action _resumeHotkey;
     private readonly HistoryStore _history;
+    private readonly Func<AppSettings, (bool Ok, string Message)> _import;
+    private readonly Action _reopen;
 
     // カテゴリはスロット単位で管理（名前を空にした分は _removed に退避し、同じ欄に再入力したら復元）
     private readonly Category?[] _slots = new Category?[Slots];
@@ -60,7 +62,8 @@ public partial class SettingsWindow : Window
     private bool _autoStartInitial; // 開いた時点の状態（変更したときだけレジストリを書き換える）
 
     public SettingsWindow(AppSettings work, string settingsPath,
-        Func<AppSettings, string?> apply, Action suspendHotkey, Action resumeHotkey, HistoryStore history)
+        Func<AppSettings, string?> apply, Action suspendHotkey, Action resumeHotkey, HistoryStore history,
+        Func<AppSettings, (bool Ok, string Message)> import, Action reopen)
     {
         InitializeComponent();
         _work = work;
@@ -68,6 +71,8 @@ public partial class SettingsWindow : Window
         _suspendHotkey = suspendHotkey;
         _resumeHotkey = resumeHotkey;
         _history = history;
+        _import = import;
+        _reopen = reopen;
 
         _loading = true;
         LoadSlots();
@@ -768,8 +773,7 @@ public partial class SettingsWindow : Window
             return;
         }
 
-        var categories = ActiveCategories.ToList();
-        var ids = categories.Select(c => c.Id).ToHashSet();
+        var ids = ActiveCategories.Select(c => c.Id).ToHashSet();
         var orphaned = _work.Items.Where(i => !ids.Contains(i.CategoryId)).ToList();
         if (orphaned.Count > 0)
         {
@@ -779,19 +783,7 @@ public partial class SettingsWindow : Window
             if (answer != MessageBoxResult.Yes) return;
         }
 
-        var next = SettingsStore.Clone(_work);
-        next.Hotkey = HotkeyBox.Text;
-        next.Animation = AnimationCheck.IsChecked == true;
-        next.HoverExpand = HoverCheck.IsChecked == true;
-        next.HoverDelayMs = (int)HoverDelaySlider.Value;
-        next.HistoryEnabled = HistoryCheck.IsChecked == true;
-        next.Categories = categories.OrderBy(c => c.Slot).Select(c => new Category
-        {
-            Id = c.Id, Name = c.Name, Glyph = c.Glyph, Slot = c.Slot,
-        }).ToList();
-        next.Items = next.Items.Where(i => ids.Contains(i.CategoryId)).ToList();
-        ItemTree.Normalize(next); // 並び順の整理と、参照先が無くなったリンクの削除
-
+        var next = BuildSettings();
         var error = _apply(next);
         if (error != null)
         {
@@ -810,6 +802,128 @@ public partial class SettingsWindow : Window
 
         _closingConfirmed = true;
         Close();
+    }
+
+    /// <summary>画面の内容から保存する設定を組み立てる（保存とエクスポートで共用）。</summary>
+    private AppSettings BuildSettings()
+    {
+        var categories = ActiveCategories.ToList();
+        var ids = categories.Select(c => c.Id).ToHashSet();
+        var next = SettingsStore.Clone(_work);
+        next.Hotkey = HotkeyGesture.TryParse(HotkeyBox.Text, out _) ? HotkeyBox.Text : _work.Hotkey;
+        next.Animation = AnimationCheck.IsChecked == true;
+        next.HoverExpand = HoverCheck.IsChecked == true;
+        next.HoverDelayMs = (int)HoverDelaySlider.Value;
+        next.HistoryEnabled = HistoryCheck.IsChecked == true;
+        next.Categories = categories.OrderBy(c => c.Slot).Select(c => new Category
+        {
+            Id = c.Id, Name = c.Name, Glyph = c.Glyph, Slot = c.Slot,
+        }).ToList();
+        next.Items = next.Items.Where(i => ids.Contains(i.CategoryId)).ToList();
+        ItemTree.Normalize(next); // 並び順の整理と、参照先が無くなったリンクの削除
+        return next;
+    }
+
+    // =====================================================================
+    // 設定の移行（F15）
+    // =====================================================================
+
+    /// <summary>画面に表示中の内容（未保存の変更を含む）をファイルに書き出す。</summary>
+    private void Export_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "設定のエクスポート",
+            Filter = "Desk-Orbis の設定 (*.json)|*.json",
+            FileName = $"Desk-Orbis-設定-{DateTime.Now:yyyyMMdd}.json",
+            InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+        };
+        if (dlg.ShowDialog(this) != true) return;
+
+        try
+        {
+            var settings = BuildSettings();
+            SettingsStore.Export(settings, dlg.FileName);
+            int groups = settings.Items.Count(i => i.Type == ItemType.Group);
+            int links = settings.Items.Count(i => i.Type == ItemType.Link);
+            int items = settings.Items.Count - groups - links;
+            var note = _dirty ? "\n（未保存の変更も含めて書き出しました）" : "";
+            MessageBox.Show(this,
+                $"設定を書き出しました。\nカテゴリ {settings.Categories.Count}・項目 {items}・グループ {groups}・リンク {links}\n\n{dlg.FileName}{note}",
+                "設定のエクスポート", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show(this, $"書き出せませんでした: {ex.Message}", "設定のエクスポート", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    /// <summary>ファイルから設定を読み込み、今の設定と置き換える。</summary>
+    private void Import_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "設定のインポート",
+            Filter = "Desk-Orbis の設定 (*.json;*.bak)|*.json;*.bak|すべてのファイル|*.*",
+            InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+        };
+        if (dlg.ShowDialog(this) != true) return;
+
+        var imported = SettingsStore.Import(dlg.FileName, out var error);
+        if (imported == null)
+        {
+            MessageBox.Show(this, error ?? "読み込めませんでした。", "設定のインポート", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        int groups = imported.Items.Count(i => i.Type == ItemType.Group);
+        int links = imported.Items.Count(i => i.Type == ItemType.Link);
+        int items = imported.Items.Count - groups - links;
+        var confirm = $"次の内容で、今の設定を置き換えます。\n\n" +
+                      $"カテゴリ {imported.Categories.Count}・項目 {items}・グループ {groups}・リンク {links}\n" +
+                      $"ホットキー {imported.Hotkey}\n\n" +
+                      "置き換える前の設定は自動でバックアップします。" +
+                      (_dirty ? "\nこの画面の未保存の変更は破棄されます。" : "") +
+                      "\n\nよろしいですか？";
+        if (MessageBox.Show(this, confirm, "設定のインポート", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No)
+            != MessageBoxResult.Yes) return;
+
+        var (ok, message) = _import(imported);
+        if (!ok)
+        {
+            MessageBox.Show(this, message, "設定のインポート", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        int missing = CountMissingTargets(imported);
+        if (missing > 0)
+            message += $"\n\n対象のファイルやフォルダが見つからない項目が {missing} 件あります。" +
+                       "\n別の PC の設定の場合は、パスが違う可能性があります。項目タブで確認してください。";
+        MessageBox.Show(this, message, "設定のインポート", MessageBoxButton.OK, MessageBoxImage.Information);
+
+        // 読み込んだ内容で設定画面を開き直す
+        _closingConfirmed = true;
+        Close();
+        _reopen();
+    }
+
+    /// <summary>この PC で対象が見つからない項目の数（URL とネットワーク上のパスは数えない）。</summary>
+    private static int CountMissingTargets(AppSettings s)
+    {
+        int missing = 0;
+        foreach (var item in s.Items.Where(ItemTree.IsLaunchable))
+        {
+            if (item.Type == ItemType.Url || IconProvider.IsNetworkPath(item.Target ?? "")) continue;
+            var target = Environment.ExpandEnvironmentVariables(item.Target ?? "");
+            bool exists = item.Type switch
+            {
+                ItemType.Folder => Directory.Exists(target),
+                ItemType.App => IconProvider.ResolvePath(target) != null || !Path.IsPathRooted(target),
+                _ => File.Exists(target),
+            };
+            if (!exists) missing++;
+        }
+        return missing;
     }
 
     private void Cancel_Click(object sender, RoutedEventArgs e) => Close();

@@ -111,10 +111,36 @@ public partial class App : Application
             ApplySettings,
             suspendHotkey: () => _hotkey?.Unregister(),
             resumeHotkey: () => RegisterHotkey(),
-            history: _history);
+            history: _history,
+            import: ImportSettings,
+            reopen: () => Dispatcher.BeginInvoke(OpenSettings));
         _settingsWindow.Closed += (_, _) => _settingsWindow = null;
         _settingsWindow.Show();
         _settingsWindow.Activate();
+    }
+
+    /// <summary>
+    /// 設定のインポート。今の設定をバックアップしてから置き換える。
+    /// 読み込んだホットキーが使えない場合は、今のホットキーのまま読み込む。
+    /// </summary>
+    private (bool Ok, string Message) ImportSettings(AppSettings next)
+    {
+        var backup = _store.BackupCurrent("import");
+        string? note = null;
+        var current = _settings.Hotkey;
+        var error = ApplySettings(next);
+        if (error != null && next.Hotkey != current)
+        {
+            note = $"読み込んだホットキー {next.Hotkey} は使えないため、今のホットキー {current} のままにしました。";
+            next.Hotkey = current;
+            error = ApplySettings(next);
+        }
+        if (error != null) return (false, error);
+
+        var message = "設定を読み込みました。";
+        if (note != null) message += "\n" + note;
+        if (backup != null) message += $"\n\n置き換える前の設定のバックアップ:\n{backup}";
+        return (true, message);
     }
 
     /// <summary>設定画面からの保存。新しいホットキーを登録できた場合のみ保存する。</summary>
