@@ -208,8 +208,11 @@ public partial class OrbitWindow : Window
         SetNow(Root, OpacityProperty, 0);
         Show();
         // DPI の異なるモニターへ移動すると WPF がサイズを再計算するため、2回位置合わせする
-        PositionAtCursor();
-        PositionAtCursor();
+        var monitor = MonitorAtCursor();
+        var center = PositionOnMonitor(monitor);
+        center = PositionOnMonitor(monitor);
+        // マウスポインターを中央ハブへ移動
+        NativeMethods.SetCursorPos(center.X, center.Y);
 
         Activate();
         NativeMethods.SetForegroundWindow(new WindowInteropHelper(this).Handle);
@@ -254,12 +257,20 @@ public partial class OrbitWindow : Window
         base.OnClosing(e);
     }
 
-    /// <summary>カーソル位置を中心に表示し、作業領域からはみ出す場合は内側に補正する。</summary>
-    private void PositionAtCursor()
+    /// <summary>マウスポインターがあるモニター（複数モニター対応）。</summary>
+    private static IntPtr MonitorAtCursor()
+    {
+        NativeMethods.GetCursorPos(out var pt);
+        return NativeMethods.MonitorFromPoint(pt, NativeMethods.MONITOR_DEFAULTTONEAREST);
+    }
+
+    /// <summary>
+    /// 指定モニターの作業領域（タスクバーを除く）の中央に表示する。
+    /// 作業領域より大きい場合は内側に補正する。戻り値はメニュー中心の画面座標（物理ピクセル）。
+    /// </summary>
+    private NativeMethods.POINT PositionOnMonitor(IntPtr monitor)
     {
         var hwnd = new WindowInteropHelper(this).EnsureHandle();
-        NativeMethods.GetCursorPos(out var pt);
-        var monitor = NativeMethods.MonitorFromPoint(pt, NativeMethods.MONITOR_DEFAULTTONEAREST);
 
         var info = new NativeMethods.MONITORINFO { cbSize = System.Runtime.InteropServices.Marshal.SizeOf<NativeMethods.MONITORINFO>() };
         NativeMethods.GetMonitorInfo(monitor, ref info);
@@ -270,12 +281,13 @@ public partial class OrbitWindow : Window
             scale = dpiX / 96.0;
 
         int size = (int)Math.Round(WindowSize * scale);
-        int x = pt.X - size / 2;
-        int y = pt.Y - size / 2;
+        int x = (work.Left + work.Right) / 2 - size / 2;
+        int y = (work.Top + work.Bottom) / 2 - size / 2;
         x = Math.Clamp(x, work.Left, Math.Max(work.Left, work.Right - size));
         y = Math.Clamp(y, work.Top, Math.Max(work.Top, work.Bottom - size));
 
         NativeMethods.SetWindowPos(hwnd, NativeMethods.HWND_TOPMOST, x, y, size, size, NativeMethods.SWP_NOACTIVATE);
+        return new NativeMethods.POINT { X = x + size / 2, Y = y + size / 2 };
     }
 
     private Point CursorInWindow()
