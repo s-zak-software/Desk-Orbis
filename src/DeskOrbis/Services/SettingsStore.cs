@@ -31,6 +31,10 @@ public sealed class SettingsStore
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
     };
 
+    /// <summary>設定画面で編集するための複製（キャンセル時に元へ影響させない）。</summary>
+    public static AppSettings Clone(AppSettings settings) =>
+        JsonSerializer.Deserialize<AppSettings>(JsonSerializer.Serialize(settings, JsonOptions), JsonOptions)!;
+
     public LoadResult Load()
     {
         Directory.CreateDirectory(DataDirectory);

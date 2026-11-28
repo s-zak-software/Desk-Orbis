@@ -16,7 +16,8 @@
     <Product>Desk-Orbis</Product>
     <Version>0.1.0</Version>
     <!-- WFO0003: WinForms向けDPI警告。WPFアプリなので manifest で設定するのが正 -->
-    <NoWarn>$(NoWarn);WFO0003</NoWarn>
+    <!-- WPF0001: Fluent テーマ(ThemeMode)は試験的API扱い。設定画面で使用 -->
+    <NoWarn>$(NoWarn);WFO0003;WPF0001</NoWarn>
   </PropertyGroup>
 
 </Project>

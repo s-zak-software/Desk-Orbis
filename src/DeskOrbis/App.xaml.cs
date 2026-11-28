@@ -19,6 +19,7 @@ public partial class App : Application
     private HotkeyManager? _hotkey;
     private TrayIcon? _tray;
     private OrbitWindow? _orbit;
+    private SettingsWindow? _settingsWindow;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -41,13 +42,20 @@ public partial class App : Application
         _icons = new IconProvider();
 
         _orbit = new OrbitWindow(() => _settings, _icons);
-        _tray = new TrayIcon(ShowMenu, OpenSettingsFile, ReloadSettings, ExitApp);
+        _tray = new TrayIcon(ShowMenu, OpenSettings, OpenSettingsFile, ReloadSettings, ExitApp);
         _hotkey = new HotkeyManager();
         _hotkey.Pressed += ToggleMenu;
 
         var hotkeyMessage = RegisterHotkey();
         if (load.Warning != null) _tray.ShowBalloon(load.Warning, warning: true);
         else _tray.ShowBalloon(hotkeyMessage.text, hotkeyMessage.warning);
+
+        // DeskOrbis.exe --settings で起動直後に設定画面を開く
+        if (Array.Exists(e.Args, a => a.Equals("--settings", StringComparison.OrdinalIgnoreCase)))
+            OpenSettings();
+        // 開発用: DeskOrbis.exe --menu で起動直後にメニューを開く
+        else if (Array.Exists(e.Args, a => a.Equals("--menu", StringComparison.OrdinalIgnoreCase)))
+            ShowMenu();
     }
 
     private (string text, bool warning) RegisterHotkey()
@@ -76,6 +84,55 @@ public partial class App : Application
     }
 
     private void ShowMenu() => _orbit?.Open();
+
+    private void OpenSettings()
+    {
+        if (_settingsWindow != null)
+        {
+            if (_settingsWindow.WindowState == WindowState.Minimized) _settingsWindow.WindowState = WindowState.Normal;
+            _settingsWindow.Activate();
+            return;
+        }
+
+        _orbit?.CloseMenu();
+        _settingsWindow = new SettingsWindow(
+            SettingsStore.Clone(_settings),
+            _store.FilePath,
+            ApplySettings,
+            suspendHotkey: () => _hotkey?.Unregister(),
+            resumeHotkey: () => RegisterHotkey());
+        _settingsWindow.Closed += (_, _) => _settingsWindow = null;
+        _settingsWindow.Show();
+        _settingsWindow.Activate();
+    }
+
+    /// <summary>設定画面からの保存。新しいホットキーを登録できた場合のみ保存する。</summary>
+    private string? ApplySettings(AppSettings next)
+    {
+        if (!HotkeyGesture.TryParse(next.Hotkey, out var gesture))
+            return "ホットキーの形式が正しくありません。";
+
+        if (!_hotkey!.Register(gesture))
+        {
+            RegisterHotkey(); // 元のホットキーに戻す
+            return $"ホットキー {gesture.Text} は他のアプリが使用中のため登録できません。別のキーを指定してください。";
+        }
+
+        try
+        {
+            _store.Save(next);
+        }
+        catch (Exception ex)
+        {
+            RegisterHotkey();
+            return $"設定を保存できませんでした: {ex.Message}";
+        }
+
+        _settings = next;
+        _icons.Clear();
+        RegisterHotkey();
+        return null;
+    }
 
     private void OpenSettingsFile()
     {

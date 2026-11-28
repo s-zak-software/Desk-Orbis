@@ -9,6 +9,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Media.Effects;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using DeskOrbis.Models;
@@ -47,19 +48,37 @@ public partial class OrbitWindow : Window
     private static readonly int[] SlotPriority = { 0, 2, 4, 6, 1, 3, 5, 7 };
 
     // ---- 配色（ダーク基調） ----
-    private static readonly SolidColorBrush DiscFill = MakeBrush("#E8171A20");
+    private static readonly SolidColorBrush DiscFill = MakeBrush("#F2171A20");
     private static readonly SolidColorBrush DiscStroke = MakeBrush("#30FFFFFF");
     private static readonly SolidColorBrush OrbitLine = MakeBrush("#22FFFFFF");
     private static readonly SolidColorBrush NodeFill = MakeBrush("#FF252931");
-    private static readonly SolidColorBrush NodeHover = MakeBrush("#FF333947");
     private static readonly SolidColorBrush NodeStroke = MakeBrush("#38FFFFFF");
-    private static readonly SolidColorBrush Accent = MakeBrush("#FF6CB8FF");
-    private static readonly SolidColorBrush AccentFill = MakeBrush("#FF22364D");
+    private static readonly SolidColorBrush HoverFill = MakeBrush("#FF363D4C");
+    private static readonly SolidColorBrush HoverStroke = MakeBrush("#80FFFFFF");
+    private static readonly SolidColorBrush Accent = MakeBrush("#FF5AB0FF");
+    private static readonly SolidColorBrush SelectedFill = MakeBrush("#FF1D3350");   // 展開中だがフォーカスは外周
+    private static readonly SolidColorBrush FocusFill = MakeBrush("#FF2F6FDB");      // キーボード/操作の対象
+    private static readonly SolidColorBrush FocusStroke = MakeBrush("#FFB8DCFF");
+    private static readonly SolidColorBrush FocusRingStroke = MakeBrush("#B35AB0FF");
     private static readonly SolidColorBrush TextMain = MakeBrush("#FFE6EAF0");
     private static readonly SolidColorBrush TextDim = MakeBrush("#FF8C95A3");
+    private static readonly SolidColorBrush TextOnFocus = MakeBrush("#FFFFFFFF");
     private static readonly SolidColorBrush ErrorFill = MakeBrush("#F03A1F22");
     private static readonly SolidColorBrush ErrorText = MakeBrush("#FFFFB4AB");
     private static readonly FontFamily IconFont = new("Segoe Fluent Icons, Segoe MDL2 Assets");
+    private static readonly DropShadowEffect FocusGlow = MakeGlow();
+
+    private const double HoverScale = 1.06;
+    private const double FocusScale = 1.12;
+    private const double FocusRingGap = 5;
+
+    private enum NodeState
+    {
+        Normal,
+        Hover,
+        Selected,   // カテゴリ展開中・フォーカスは外周の項目
+        Focused,    // 現在の操作対象
+    }
 
     private enum Level
     {
@@ -75,6 +94,7 @@ public partial class OrbitWindow : Window
         public required Border Shell { get; init; }
         public required TextBlock Glyph { get; init; }
         public required TextBlock Label { get; init; }
+        public NodeState? State { get; set; }
     }
 
     private sealed class ItemNode
@@ -82,8 +102,11 @@ public partial class OrbitWindow : Window
         public required LaunchItem Item { get; init; }
         public required int Index { get; init; }
         public required Border Shell { get; init; }
+        public required Grid LabelHost { get; init; }     // 位置決め用（固定幅）
+        public required Border LabelPill { get; init; }   // フォーカス時の背景
         public required TextBlock Label { get; init; }
         public required Brush BaseStroke { get; init; }
+        public NodeState? State { get; set; }
     }
 
     /// <summary>回転用の簡易トゥイーン（イーズアウト）。</summary>
@@ -138,6 +161,8 @@ public partial class OrbitWindow : Window
     private readonly Canvas _outerItems = new();
     private readonly Ellipse _outerRing;
     private readonly ScaleTransform _outerScale = new(1, 1, Center, Center);
+    private readonly Ellipse _categoryFocusRing = FocusRing(CategoryRadius);
+    private readonly Ellipse _itemFocusRing = FocusRing(ItemRadius);
     private readonly Border _hub = new();
     private readonly TextBlock _hubGlyph = new();
     private readonly TextBlock _hubTitle = new();
@@ -322,6 +347,8 @@ public partial class OrbitWindow : Window
         _outerLayer.Children.Add(_outerItems);
         Root.Children.Add(_outerLayer);
         Root.Children.Add(_innerLayer);
+        Root.Children.Add(_categoryFocusRing);
+        _outerLayer.Children.Add(_itemFocusRing);
 
         // 中央ハブ
         _hubGlyph.FontFamily = IconFont;
@@ -355,7 +382,7 @@ public partial class OrbitWindow : Window
             VerticalAlignment = VerticalAlignment.Center,
             Children = { _hubGlyph, _hubTitle, _hubSub },
         };
-        _hub.MouseEnter += (_, _) => { if (_selected != null) _hub.Background = NodeHover; };
+        _hub.MouseEnter += (_, _) => { if (_selected != null) _hub.Background = HoverFill; };
         _hub.MouseLeave += (_, _) => _hub.Background = NodeFill;
         OnClick(_hub, () => { if (_selected != null) GoHome(); });
         Place(_hub, Center - HubRadius, Center - HubRadius);
@@ -488,13 +515,24 @@ public partial class OrbitWindow : Window
                 Text = item.Name,
                 FontSize = 11,
                 Foreground = TextMain,
-                Width = 104,
-                TextAlignment = TextAlignment.Center,
+                MaxWidth = 104,
                 TextTrimming = TextTrimming.CharacterEllipsis,
-                IsHitTestVisible = false,
             };
+            var pill = new Border
+            {
+                Child = label,
+                CornerRadius = new CornerRadius(9),
+                Padding = new Thickness(7, 1, 7, 2),
+                HorizontalAlignment = HorizontalAlignment.Center,
+            };
+            var labelHost = new Grid { Width = 120, Children = { pill }, IsHitTestVisible = false };
 
-            var node = new ItemNode { Item = item, Index = i, Shell = shell, Label = label, BaseStroke = ParseColor(item.Color) ?? NodeStroke };
+            var node = new ItemNode
+            {
+                Item = item, Index = i, Shell = shell,
+                LabelHost = labelHost, LabelPill = pill, Label = label,
+                BaseStroke = ParseColor(item.Color) ?? NodeStroke,
+            };
             shell.MouseEnter += (_, _) => ApplyItemStyle(node);
             shell.MouseLeave += (_, _) => ApplyItemStyle(node);
             OnClick(shell, () => RunItem(item));
@@ -502,7 +540,7 @@ public partial class OrbitWindow : Window
 
             _items.Add(node);
             _outerItems.Children.Add(shell);
-            _outerItems.Children.Add(label);
+            _outerItems.Children.Add(labelHost);
         }
 
         _outerRing.Visibility = Visibility.Visible;
@@ -514,6 +552,7 @@ public partial class OrbitWindow : Window
         _outerItems.Children.Clear();
         _items.Clear();
         _outerRing.Visibility = Visibility.Collapsed;
+        _itemFocusRing.Visibility = Visibility.Collapsed;
     }
 
     // =====================================================================
@@ -526,6 +565,7 @@ public partial class OrbitWindow : Window
         {
             var (x, y) = Polar(InnerRadius, node.Slot * SlotAngle + _innerRotation);
             Place(node.Shell, x - CategoryRadius, y - CategoryRadius);
+            if (node == _selected) PlaceCentered(_categoryFocusRing, x, y);
         }
         foreach (var (slot, dot) in _emptySlots)
         {
@@ -548,6 +588,7 @@ public partial class OrbitWindow : Window
         int kMin = n >= RingSlots ? -(RingSlots / 2 - 1) : -((n - 1) / 2);
         int kMax = n >= RingSlots ? RingSlots / 2 : kMin + n - 1;
         double lo = kMin - 0.5;
+        int focused = FocusedIndex;
 
         foreach (var node in _items)
         {
@@ -557,10 +598,16 @@ public partial class OrbitWindow : Window
 
             var (x, y) = Polar(OuterRadius, anchor + k * SlotAngle);
             Place(node.Shell, x - ItemRadius, y - ItemRadius);
-            Place(node.Label, x - 52, y + ItemRadius + 3);
+            Place(node.LabelHost, x - 60, y + ItemRadius * FocusScale + 4);
             node.Shell.Opacity = opacity;
-            node.Label.Opacity = opacity;
+            node.LabelHost.Opacity = opacity;
             node.Shell.IsHitTestVisible = opacity > 0.5;
+
+            if (node.Index == focused)
+            {
+                PlaceCentered(_itemFocusRing, x, y);
+                _itemFocusRing.Opacity = opacity;
+            }
         }
     }
 
@@ -609,7 +656,7 @@ public partial class OrbitWindow : Window
         if (prev != null) ApplyCategoryStyle(prev);
         ClearItems();
         AnimateDisc(DiscRadiusHome / DiscRadiusFull);
-        UpdateHub();
+        RefreshFocus();
     }
 
     private void RunItem(LaunchItem item)
@@ -829,28 +876,92 @@ public partial class OrbitWindow : Window
     // 表示更新
     // =====================================================================
 
+    /// <summary>
+    /// 操作対象（フォーカス）は常に1つだけ強調する。
+    /// カテゴリ選択中はカテゴリ、外周に入ったら項目がフォーカスで、カテゴリは「選択中」の控えめな表示に下がる。
+    /// </summary>
     private void RefreshFocus()
     {
+        foreach (var node in _categories) ApplyCategoryStyle(node);
         foreach (var node in _items) ApplyItemStyle(node);
+        _categoryFocusRing.Visibility = _selected != null && _level == Level.Category ? Visibility.Visible : Visibility.Collapsed;
+        _itemFocusRing.Visibility = _level == Level.Item && FocusedIndex >= 0 ? Visibility.Visible : Visibility.Collapsed;
+        LayoutInner();
+        LayoutOuter();
         UpdateHub();
     }
 
     private void ApplyCategoryStyle(CategoryNode node)
     {
-        bool selected = node == _selected;
-        node.Shell.Background = selected ? AccentFill : node.Shell.IsMouseOver ? NodeHover : NodeFill;
-        node.Shell.BorderBrush = selected ? Accent : NodeStroke;
-        node.Glyph.Foreground = selected ? Accent : TextMain;
-        node.Label.Foreground = selected ? Accent : TextDim;
+        var state = node == _selected
+            ? (_level == Level.Item ? NodeState.Selected : NodeState.Focused)
+            : node.Shell.IsMouseOver ? NodeState.Hover : NodeState.Normal;
+
+        ApplyShellState(node.Shell, state, NodeStroke, node.State);
+        node.State = state;
+        node.Glyph.Foreground = state switch
+        {
+            NodeState.Focused => TextOnFocus,
+            NodeState.Selected => Accent,
+            _ => TextMain,
+        };
+        node.Label.Foreground = state switch
+        {
+            NodeState.Focused => TextOnFocus,
+            NodeState.Selected => Accent,
+            _ => TextDim,
+        };
     }
 
     private void ApplyItemStyle(ItemNode node)
     {
         bool focused = _level == Level.Item && node.Index == FocusedIndex;
-        node.Shell.Background = focused ? AccentFill : node.Shell.IsMouseOver ? NodeHover : NodeFill;
-        node.Shell.BorderBrush = focused ? Accent : node.BaseStroke;
-        node.Shell.BorderThickness = new Thickness(focused ? 2 : 1);
-        node.Label.Foreground = focused ? Accent : TextMain;
+        var state = focused ? NodeState.Focused : node.Shell.IsMouseOver ? NodeState.Hover : NodeState.Normal;
+
+        ApplyShellState(node.Shell, state, node.BaseStroke, node.State);
+        node.State = state;
+        node.LabelPill.Background = focused ? FocusFill : null;
+        node.Label.Foreground = focused ? TextOnFocus : TextMain;
+        node.Label.FontWeight = focused ? FontWeights.SemiBold : FontWeights.Normal;
+    }
+
+    private void ApplyShellState(Border shell, NodeState state, Brush baseStroke, NodeState? previous)
+    {
+        shell.Background = state switch
+        {
+            NodeState.Hover => HoverFill,
+            NodeState.Selected => SelectedFill,
+            NodeState.Focused => FocusFill,
+            _ => NodeFill,
+        };
+        shell.BorderBrush = state switch
+        {
+            NodeState.Hover => HoverStroke,
+            NodeState.Selected => Accent,
+            NodeState.Focused => FocusStroke,
+            _ => baseStroke,
+        };
+        shell.BorderThickness = new Thickness(state is NodeState.Selected or NodeState.Focused ? 1.5 : 1);
+        shell.Effect = state == NodeState.Focused ? FocusGlow : null;
+
+        if (previous == state) return; // 同じ状態ならアニメーションを再開しない
+        double scale = state switch
+        {
+            NodeState.Hover => HoverScale,
+            NodeState.Focused => FocusScale,
+            _ => 1.0,
+        };
+        var st = (ScaleTransform)shell.RenderTransform;
+        if (AnimationEnabled)
+        {
+            Animate(st, ScaleTransform.ScaleXProperty, null, scale);
+            Animate(st, ScaleTransform.ScaleYProperty, null, scale);
+        }
+        else
+        {
+            SetNow(st, ScaleTransform.ScaleXProperty, scale);
+            SetNow(st, ScaleTransform.ScaleYProperty, scale);
+        }
     }
 
     private void UpdateHub()
@@ -1001,7 +1112,40 @@ public partial class OrbitWindow : Window
         BorderBrush = NodeStroke,
         BorderThickness = new Thickness(1),
         Cursor = Cursors.Hand,
+        RenderTransformOrigin = new Point(0.5, 0.5),
+        RenderTransform = new ScaleTransform(1, 1),
     };
+
+    /// <summary>フォーカス中のノードを囲むリング（拡大後のサイズ＋すき間）。</summary>
+    private static Ellipse FocusRing(double nodeRadius)
+    {
+        double r = nodeRadius * FocusScale + FocusRingGap;
+        return new Ellipse
+        {
+            Width = r * 2,
+            Height = r * 2,
+            Stroke = FocusRingStroke,
+            StrokeThickness = 2,
+            IsHitTestVisible = false,
+            Visibility = Visibility.Collapsed,
+        };
+    }
+
+    private static void PlaceCentered(FrameworkElement element, double x, double y) =>
+        Place(element, x - element.Width / 2, y - element.Height / 2);
+
+    private static DropShadowEffect MakeGlow()
+    {
+        var glow = new DropShadowEffect
+        {
+            Color = Color.FromRgb(0x4D, 0xA3, 0xFF),
+            BlurRadius = 24,
+            ShadowDepth = 0,
+            Opacity = 0.9,
+        };
+        glow.Freeze();
+        return glow;
+    }
 
     /// <summary>押した要素の上で離したときだけ実行する（クリック確定方式）。</summary>
     private static void OnClick(FrameworkElement element, Action action)
@@ -1045,7 +1189,7 @@ public partial class OrbitWindow : Window
             b.Freeze();
             return b;
         }
-        catch (FormatException)
+        catch (Exception ex) when (ex is FormatException or NotSupportedException)
         {
             return null;
         }
