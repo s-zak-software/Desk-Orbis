@@ -65,7 +65,8 @@ ja.DeleteSettings=設定ファイル（登録した項目やカテゴリ）も�
 en.DeleteSettings=Also delete your settings (registered items and categories)?%n%nChoose "No" to keep them for a future reinstall.
 
 [Tasks]
-Name: "autostart"; Description: "{cm:AutoStart}"
+; 自動起動は初めてのインストールのときだけ選ぶ。上書き更新では表示せず、今の状態（アプリの設定画面で変えたもの）を保つ
+Name: "autostart"; Description: "{cm:AutoStart}"; Check: IsFreshInstall
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
@@ -88,6 +89,21 @@ Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags
 Type: files; Name: "{app}\README.txt"
 
 [Code]
+var
+  FreshInstall: Boolean;
+
+// 既にインストールされているか（上書き更新か）。インストール前に調べておく
+function InitializeSetup(): Boolean;
+begin
+  FreshInstall := not RegKeyExists(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{A054AA1D-362F-4205-884F-BC321B652861}_is1');
+  Result := True;
+end;
+
+function IsFreshInstall(): Boolean;
+begin
+  Result := FreshInstall;
+end;
+
 // 常駐中の Desk-Orbis を終了する（上書き・削除できるように）
 procedure StopRunningApp();
 var
@@ -103,21 +119,19 @@ begin
   Result := '';
 end;
 
-// 自動起動をオフにしてインストールし直した場合は、以前の登録を消す
+// 初めてのインストールで自動起動を選ばなかった場合は、残っていた登録（以前のアンインストール漏れなど）を消す
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
-  if (CurStep = ssPostInstall) and not WizardIsTaskSelected('autostart') then
+  if (CurStep = ssPostInstall) and FreshInstall and not WizardIsTaskSelected('autostart') then
     RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', '{#AppName}');
-end;
-
-function InitializeUninstall(): Boolean;
-begin
-  StopRunningApp();
-  Result := True;
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
+  // 確認で「はい」を選んだ後（ファイルを消す直前）に終了させる
+  if CurUninstallStep = usUninstall then
+    StopRunningApp();
+
   if CurUninstallStep = usPostUninstall then
   begin
     // アプリが登録した自動起動と、タスクマネージャーでの有効/無効の記録も消す

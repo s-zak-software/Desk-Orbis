@@ -24,7 +24,7 @@ public static class ItemSearch
         var terms = (query ?? "").Split(new[] { ' ', '　', '\t' }, StringSplitOptions.RemoveEmptyEntries);
         if (terms.Length == 0) return new List<SearchResult>();
 
-        var categories = settings.Categories.ToDictionary(c => c.Id);
+        var categories = settings.Categories.GroupBy(c => c.Id).ToDictionary(g => g.Key, g => g.First());
         var results = new List<SearchResult>();
 
         foreach (var item in settings.Items)

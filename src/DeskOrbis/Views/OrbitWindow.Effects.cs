@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -68,10 +69,20 @@ public partial class OrbitWindow
             case LaunchEffect.ShootingStar: ShootingStar(center, source); break;
         }
 
-        // 最後にメニュー全体をふわっと消す
-        Root.BeginAnimation(OpacityProperty, Anim(1, 0, LaunchFadeMs, LaunchEffectMs - LaunchFadeMs, new QuadraticEase()));
+        // メニュー全体をふわっと消すのは、起動に成功してから（FadeOutAfterLaunch）
         _effectPlaying = true;
         return Task.Delay(TimeSpan.FromMilliseconds(LaunchEffectMs));
+    }
+
+    /// <summary>
+    /// 起動に成功した後、メニュー全体をふわっと消す。演出の終わりに合わせて消え終わるようにし、
+    /// 起動に時間がかかって演出が終わっていた場合はすぐに消す。消え終わるまで待つ Task を返す。
+    /// </summary>
+    private Task FadeOutAfterLaunch(double elapsedMs)
+    {
+        double delay = Math.Max(0, LaunchEffectMs - LaunchFadeMs - elapsedMs);
+        Root.BeginAnimation(OpacityProperty, Anim(1, 0, LaunchFadeMs, delay, new QuadraticEase()));
+        return Task.Delay(TimeSpan.FromMilliseconds(delay + LaunchFadeMs));
     }
 
     /// <summary>
@@ -105,7 +116,9 @@ public partial class OrbitWindow
         if (_fxMoved is { } moved)
         {
             if (moved.Shell.Parent is Panel current) current.Children.Remove(moved.Shell);
-            if (restore && !moved.Parent.Children.Contains(moved.Shell))
+            // 起動を待つ間にリングが作り直されていたら（別のカテゴリを開いたなど）、古い項目は戻さない
+            bool stillShown = _items.Any(n => n.Shell == moved.Shell) || _innerNodes.Any(n => n.Shell == moved.Shell);
+            if (restore && stillShown && !moved.Parent.Children.Contains(moved.Shell))
             {
                 moved.Parent.Children.Insert(Math.Min(moved.Index, moved.Parent.Children.Count), moved.Shell);
                 Canvas.SetLeft(moved.Shell, moved.Left);

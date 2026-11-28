@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Windows.Input;
 using System.Windows.Interop;
 using DeskOrbis.Native;
@@ -28,7 +29,9 @@ public readonly record struct HotkeyGesture(uint Modifiers, uint VirtualKey, str
                 case "shift": mods |= NativeMethods.MOD_SHIFT; parts.Add("Shift"); break;
                 case "win": mods |= NativeMethods.MOD_WIN; parts.Add("Win"); break;
                 default:
-                    if (key != null || !Enum.TryParse(raw, true, out Key k) || k == Key.None) return false;
+                    // 数字だけの名前は Enum.TryParse が数値として受け付けてしまう（"5" → Key.Clear）ため除く。数字キーは "D5"
+                    if (key != null || raw.All(char.IsDigit) || !Enum.TryParse(raw, true, out Key k) || k == Key.None || !Enum.IsDefined(k))
+                        return false;
                     key = k;
                     parts.Add(k.ToString());
                     break;

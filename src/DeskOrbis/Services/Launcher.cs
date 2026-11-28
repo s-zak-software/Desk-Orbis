@@ -54,11 +54,13 @@ public static class Launcher
                     return LaunchResult.Fail($"アプリが見つかりません: {target}");
                 psi.FileName = target;
                 if (!string.IsNullOrWhiteSpace(item.Arguments))
-                    psi.Arguments = item.Arguments;
+                    psi.Arguments = Environment.ExpandEnvironmentVariables(item.Arguments);
 
+                // 作業フォルダ: 指定 → アプリのあるフォルダ → （パス無し指定なら）ユーザーのフォルダ（「ファイル名を指定して実行」と同じ）
                 var wd = !string.IsNullOrWhiteSpace(item.WorkingDirectory)
                     ? Environment.ExpandEnvironmentVariables(item.WorkingDirectory)
-                    : Path.IsPathRooted(target) ? Path.GetDirectoryName(target) : null;
+                    : Path.IsPathRooted(target) ? Path.GetDirectoryName(target)
+                    : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
                 if (!string.IsNullOrEmpty(wd) && Directory.Exists(wd))
                     psi.WorkingDirectory = wd;
                 break;

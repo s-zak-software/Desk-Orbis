@@ -136,7 +136,10 @@ public partial class OrbitWindow
         }
         if ((p - press.Start).Length < DragThreshold) return false;
         _press = null;
-        return BeginDrag(press.Element, press.Node, p);
+        if (BeginDrag(press.Element, press.Node, p)) return true;
+        // ドラッグできなかった（設定画面を開いているなど）: 離したときにクリック（起動）として扱わない
+        if (press.Element.IsMouseCaptured) press.Element.ReleaseMouseCapture();
+        return false;
     }
 
     private bool BeginDrag(FrameworkElement element, object node, Point p)
@@ -360,6 +363,9 @@ public partial class OrbitWindow
         }
 
         double kp = NormalizeSigned(AngleOf(p) - anchor) / SlotAngle;
+        // 9個以上のリングの継ぎ目（端と端の間）には、見えていない項目が並んでいる。ここに置くと見えない位置へ入るため置かせない
+        if (n > RingSlots && kp < RingWindow(n).KMin)
+            return new DropTarget { Kind = DropKind.Invalid, Hint = "ここには置けません（ホイールで回せます）" };
         var visible = nodes
             .Where(x => x != src && x.Shell.IsHitTestVisible)
             .Select(x => (Node: x, K: RingOffset(x.Index, pos, n)))
@@ -505,7 +511,7 @@ public partial class OrbitWindow
     {
         var old = CapturePositions();
         var settings = _getSettings();
-        var byId = settings.Items.ToDictionary(i => i.Id);
+        var byId = settings.Items.GroupBy(i => i.Id).ToDictionary(g => g.Key, g => g.First());
         string? catId = _selected?.Category.Id;
 
         // 回転を保つための基準（動かした項目以外で、基準の向きに最も近いもの）

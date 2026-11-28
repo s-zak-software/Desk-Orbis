@@ -65,19 +65,36 @@ public static class AutoStart
         }
     }
 
-    /// <summary>登録済みで実行ファイルの場所が変わっていたら、現在の場所に更新する。</summary>
+    /// <summary>
+    /// 登録済みで、登録先の実行ファイルが無くなっていたら（移動・再インストールなど）、現在の場所に更新する。
+    /// 登録先が残っている場合は変えない（別の場所の exe を一度動かしただけで登録先が移らないように）。
+    /// </summary>
     public static void RefreshPathIfRegistered()
     {
         try
         {
             using var run = Registry.CurrentUser.OpenSubKey(RunKey, writable: true);
-            if (run?.GetValue(ValueName) is string current && !string.Equals(current, Command, StringComparison.OrdinalIgnoreCase))
+            if (run?.GetValue(ValueName) is string current && !string.Equals(current, Command, StringComparison.OrdinalIgnoreCase)
+                && !System.IO.File.Exists(ExePathOf(current)))
                 run.SetValue(ValueName, Command, RegistryValueKind.String);
         }
         catch (Exception)
         {
             // 更新できなくても常駐には影響しない
         }
+    }
+
+    /// <summary>登録されたコマンドから実行ファイルのパスを取り出す（"C:\…\DeskOrbis.exe" --autostart）。</summary>
+    private static string ExePathOf(string command)
+    {
+        command = command.Trim();
+        if (command.StartsWith('"'))
+        {
+            int end = command.IndexOf('"', 1);
+            return end > 0 ? command[1..end] : command.Trim('"');
+        }
+        int space = command.IndexOf(' ');
+        return space > 0 ? command[..space] : command;
     }
 
     /// <summary>StartupApproved の先頭バイトが奇数（0x03 など）なら無効化されている。</summary>

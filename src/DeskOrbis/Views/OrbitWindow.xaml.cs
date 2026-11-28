@@ -292,6 +292,8 @@ public partial class OrbitWindow : Window
 
     public void Open()
     {
+        _openGeneration++;
+        _launching = false;
         CancelDrag();
         ClearFx();
         _effectPlaying = false;
@@ -1078,8 +1080,8 @@ public partial class OrbitWindow : Window
         SetInnerMode(true, animate: fromCategories);
 
         _spawnOrigin = new Point(Polar(InnerRadius, angle).x, Polar(InnerRadius, angle).y);
-        _level = keyboard ? Level.Item : Level.Category;
         BuildItemNodes(_selected.Category);
+        _level = keyboard && _items.Count > 0 ? Level.Item : Level.Category;
         ShowOuterNow();
         RefreshFocus();
         StartTransition(Transition.Enter);
@@ -1465,6 +1467,8 @@ public partial class OrbitWindow : Window
     }
 
     private bool _launching;
+    /// <summary>メニューを開いた回数。遅れて終わった起動などが、開き直したメニューを閉じないように使う。</summary>
+    private int _openGeneration;
 
     /// <summary>
     /// 起動。存在確認（ネットワーク上だと長く待つことがある）を含めて裏で行い、UI を止めない。
@@ -1475,31 +1479,52 @@ public partial class OrbitWindow : Window
     {
         if (_launching) return;
         _launching = true;
+        int generation = _openGeneration;
         var slow = StartSlowNotice();
+        var clock = Stopwatch.StartNew();
         // 起動と同時に演出を始める（アプリが立ち上がるまでの時間を延ばさない）
         var effect = StartLaunchEffect(source);
         try
         {
-            var result = await Task.Run(() => Launcher.Launch(item));
+            var launch = Task.Run(() => Launcher.Launch(item));
+            if (effect != null && await Task.WhenAny(launch, effect) != launch && generation == _openGeneration)
+            {
+                // 起動が演出より長引いた: いつもどおり閉じられるようにし、ほかのアプリへ移っていたら閉じる
+                _effectPlaying = false;
+                if (!IsActive) CloseMenu();
+            }
+            var result = await launch;
             slow.Stop();
+            if (result.Success && _getSettings().HistoryEnabled) _history.Record(item.Id);
+            if (generation != _openGeneration) return; // メニューを開き直していたら、そちらには触れない
+
             if (result.Success)
             {
-                if (_getSettings().HistoryEnabled) _history.Record(item.Id);
-                if (effect != null) await effect;
+                if (effect != null && IsVisible)
+                {
+                    _effectPlaying = true;
+                    await FadeOutAfterLaunch(clock.Elapsed.TotalMilliseconds);
+                    if (generation != _openGeneration) return;
+                }
                 _effectPlaying = false;
                 CloseMenu();
             }
             else
             {
                 if (effect != null) CancelLaunchEffect();
-                ShowMessage(result.Error ?? "起動に失敗しました");
+                // 待っている間にほかのアプリへ移っていたら、メニューを閉じる（前面に戻ってこないように）
+                if (IsVisible && !IsActive) CloseMenu();
+                else ShowMessage(result.Error ?? "起動に失敗しました");
             }
         }
         finally
         {
             slow.Stop();
-            _launching = false;
-            _effectPlaying = false;
+            if (generation == _openGeneration)
+            {
+                _launching = false;
+                _effectPlaying = false;
+            }
         }
     }
 
@@ -1891,8 +1916,8 @@ public partial class OrbitWindow : Window
         var settings = _getSettings();
         if (!settings.HistoryEnabled || !settings.ShowRecent) return Array.Empty<RecentItem>();
 
-        var items = settings.Items.Where(i => i.Enabled && ItemTree.IsLaunchable(i)).ToDictionary(i => i.Id);
-        var categories = settings.Categories.ToDictionary(c => c.Id);
+        var items = settings.Items.Where(i => i.Enabled && ItemTree.IsLaunchable(i)).GroupBy(i => i.Id).ToDictionary(g => g.Key, g => g.First());
+        var categories = settings.Categories.GroupBy(c => c.Id).ToDictionary(g => g.Key, g => g.First());
         var list = new List<RecentItem>();
         foreach (var entry in _history.Entries)
         {
@@ -2109,7 +2134,8 @@ public partial class OrbitWindow : Window
     }
 
     /// <summary>設定の複製を編集して保存し、表示を作り直す。</summary>
-    private void ApplyEdit(Action<AppSettings> mutate, string? showCategoryId, string? showGroupId = null)
+    /// <summary>保存できたら true（失敗したらメッセージを出して false）。</summary>
+    private bool ApplyEdit(Action<AppSettings> mutate, string? showCategoryId, string? showGroupId = null)
     {
         var next = SettingsStore.Clone(_getSettings());
         mutate(next);
@@ -2118,13 +2144,14 @@ public partial class OrbitWindow : Window
         if (error != null)
         {
             ShowMessage(error);
-            return;
+            return false;
         }
         RebuildAfterEdit(showCategoryId, showGroupId);
+        return true;
     }
 
     /// <summary>今表示しているまとまり（カテゴリ・グループ）のまま作り直す。</summary>
-    private void ApplyEditHere(Action<AppSettings> mutate) =>
+    private bool ApplyEditHere(Action<AppSettings> mutate) =>
         ApplyEdit(mutate, _selected?.Category.Id, CurrentGroupId);
 
     private void RebuildAfterEdit(string? categoryId, string? groupId)
@@ -2310,7 +2337,7 @@ public partial class OrbitWindow : Window
             ShowMessage($"「{ContainerLabel(settings, categoryId, groupId)}」には、すでに「{target.Name}」があります。", isError: false);
             return;
         }
-        ApplyEditHere(s => s.Items.Add(new LaunchItem
+        bool saved = ApplyEditHere(s => s.Items.Add(new LaunchItem
         {
             Id = Guid.NewGuid().ToString("N"),
             CategoryId = categoryId,
@@ -2320,7 +2347,7 @@ public partial class OrbitWindow : Window
             Name = target.Name,
             Order = ItemTree.NextOrder(s, categoryId, groupId),
         }));
-        ShowMessage($"「{target.Name}」を「{ContainerLabel(_getSettings(), categoryId, groupId)}」にリンクしました。", isError: false);
+        if (saved) ShowMessage($"「{target.Name}」を「{ContainerLabel(_getSettings(), categoryId, groupId)}」にリンクしました。", isError: false);
     }
 
     private void EditCategory(Category? existing, int slot)
@@ -2365,12 +2392,14 @@ public partial class OrbitWindow : Window
     private async void OpenLocation(LaunchItem item)
     {
         var target = Environment.ExpandEnvironmentVariables(item.Target.Trim());
+        int generation = _openGeneration;
         // 存在確認はネットワーク上だと長く待つことがあるため裏で行う
         var slow = StartSlowNotice();
         string? path = await Task.Run(() => item.Type == ItemType.Folder
             ? (System.IO.Directory.Exists(target) ? target.TrimEnd('\\') : null)
             : IconProvider.ResolvePath(target));
         slow.Stop();
+        if (generation != _openGeneration) return; // 待つ間にメニューを開き直していたら何もしない
 
         if (path == null)
         {

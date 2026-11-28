@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -85,7 +86,7 @@ public sealed class SettingsStore
             }
 
             AppSettings? settings;
-            if (root.TryGetProperty("format", out var format) && format.GetString() == ExportFormat)
+            if (root.TryGetProperty("format", out var format) && format.ValueKind == JsonValueKind.String && format.GetString() == ExportFormat)
             {
                 var file = JsonSerializer.Deserialize<ExportFile>(text, JsonOptions);
                 if (file?.FormatVersion > ExportFormatVersion)
@@ -115,13 +116,16 @@ public sealed class SettingsStore
                 error = "新しいバージョンの Desk-Orbis の設定です。アプリを更新してから読み込んでください。";
                 return null;
             }
-            settings.Categories ??= new();
-            settings.Items ??= new();
             settings.SchemaVersion = AppSettings.CurrentSchemaVersion;
-            ItemTree.Normalize(settings);
+            Sanitize(settings);
+            if (settings.Categories.Count > MaxCategories)
+            {
+                error = $"カテゴリが {settings.Categories.Count} 個あります。Desk-Orbis で使えるカテゴリは {MaxCategories} 個までです。";
+                return null;
+            }
             return settings;
         }
-        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or NotSupportedException)
+        catch (Exception ex)
         {
             error = $"ファイルを読み込めませんでした: {ex.Message}";
             return null;
@@ -144,12 +148,74 @@ public sealed class SettingsStore
         }
     }
 
+    /// <summary>リングに置けるカテゴリの数。</summary>
+    public const int MaxCategories = 8;
+
+    /// <summary>
+    /// 手で編集したファイルなどの不正な値を補正する。
+    /// null の文字列、空や重複した Id（重複は新しい Id を振り直す）、並び順・グループの整合性。
+    /// </summary>
+    public static void Sanitize(AppSettings s)
+    {
+        s.Categories ??= new();
+        s.Items ??= new();
+        s.Categories.RemoveAll(c => c == null);
+        s.Items.RemoveAll(i => i == null);
+        s.Hotkey ??= "";
+        s.DiscColor ??= AppearancePresets.DefaultDiscColor;
+
+        var categoryIds = new HashSet<string>();
+        foreach (var c in s.Categories)
+        {
+            c.Name ??= "";
+            c.Glyph ??= "";
+            if (string.IsNullOrEmpty(c.Id) || !categoryIds.Add(c.Id))
+            {
+                c.Id = Guid.NewGuid().ToString("N");
+                categoryIds.Add(c.Id);
+            }
+        }
+        var itemIds = new HashSet<string>();
+        foreach (var i in s.Items)
+        {
+            i.Name ??= "";
+            i.Target ??= "";
+            i.CategoryId ??= "";
+            if (string.IsNullOrEmpty(i.Id) || !itemIds.Add(i.Id))
+            {
+                i.Id = Guid.NewGuid().ToString("N");
+                itemIds.Add(i.Id);
+            }
+        }
+        ItemTree.Normalize(s);
+    }
+
+    /// <summary>
+    /// 再読み込み用: 今の settings.json を読む。読めなければ false（今の設定のまま動かすため、ファイルには触れない）。
+    /// </summary>
+    public bool TryReadCurrent(out AppSettings? settings, out string? error)
+    {
+        settings = null;
+        if (!File.Exists(FilePath))
+        {
+            error = "設定ファイルが見つかりません";
+            return false;
+        }
+        return TryRead(FilePath, out settings, out error);
+    }
+
     public LoadResult Load()
     {
         Directory.CreateDirectory(DataDirectory);
 
         if (!File.Exists(FilePath))
         {
+            // 消えた・移動された場合でも、バックアップがあればそこから戻す
+            if (File.Exists(BackupPath) && TryRead(BackupPath, out var fromBackup, out _))
+            {
+                try { Save(fromBackup!); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                return new LoadResult(fromBackup!, "設定ファイルが見つからなかったため、バックアップから復元しました。");
+            }
             var created = DefaultSettings.Create();
             Save(created);
             return new LoadResult(created, null);
@@ -226,11 +292,10 @@ public sealed class SettingsStore
                 error = "内容が空です";
                 return false;
             }
-            settings.Categories ??= new();
-            settings.Items ??= new();
+            Sanitize(settings);
             return true;
         }
-        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
         {
             error = ex.Message;
             return false;

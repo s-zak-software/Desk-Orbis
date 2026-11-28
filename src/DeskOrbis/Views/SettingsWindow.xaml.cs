@@ -155,9 +155,20 @@ public partial class SettingsWindow : Window
     /// <summary>編集中のカテゴリ（未保存の追加・削除を含む）と項目をまとめた見え方。</summary>
     private AppSettings View => new() { Categories = ActiveCategories.ToList(), Items = _work.Items };
 
+    private bool _refreshingCategories;
+
     private void RefreshCategoryList()
     {
         var keepId = CurrentCategory?.Id;
+        // 一覧を作り直す間の選択変更では、開いているグループを閉じない（同じカテゴリならそのまま戻す）
+        _refreshingCategories = true;
+        try { RefreshCategoryListCore(keepId); }
+        finally { _refreshingCategories = false; }
+        RefreshItems();
+    }
+
+    private void RefreshCategoryListCore(string? keepId)
+    {
         CategoryList.Items.Clear();
 
         for (int slot = 0; slot < Slots; slot++)
@@ -179,9 +190,10 @@ public partial class SettingsWindow : Window
 
         var target = CategoryList.Items.Cast<ListBoxItem>().FirstOrDefault(i => ((Category)i.Tag).Id == keepId)
                      ?? CategoryList.Items.Cast<ListBoxItem>().FirstOrDefault();
-        if (target == null || ((Category)target.Tag).Id != keepId) _groupPath.Clear();
+        // 同じカテゴリでも、開いていたグループが無くなっていたら（削除・別カテゴリへの移動）閉じる
+        if (target == null || ((Category)target.Tag).Id != keepId || _groupPath.Any(g => !_work.Items.Contains(g) || g.CategoryId != keepId))
+            _groupPath.Clear();
         CategoryList.SelectedItem = target;
-        RefreshItems();
     }
 
     private void RefreshItems(LaunchItem? select = null)
@@ -236,6 +248,11 @@ public partial class SettingsWindow : Window
 
     private void CategoryList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        if (_refreshingCategories)
+        {
+            e.Handled = true;
+            return;
+        }
         _groupPath.Clear();
         RefreshItems();
         e.Handled = true;
@@ -415,7 +432,14 @@ public partial class SettingsWindow : Window
 
         var edited = dlg.Result;
         if (edited.CategoryId != original.CategoryId || edited.ParentId != original.ParentId)
+        {
+            if (ItemTree.CheckMove(view, original, edited.CategoryId, edited.ParentId) is { } moveError)
+            {
+                MessageBox.Show(this, moveError.Message, "項目の編集", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
             edited.Order = ItemTree.NextOrder(view, edited.CategoryId, edited.ParentId);
+        }
         int index = _work.Items.IndexOf(original);
         _work.Items[index] = edited;
         MarkDirty();

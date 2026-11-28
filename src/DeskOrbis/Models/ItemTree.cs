@@ -153,7 +153,7 @@ public static class ItemTree
     /// </summary>
     public static void Normalize(AppSettings s)
     {
-        var ids = s.Items.ToDictionary(i => i.Id, i => i);
+        var ids = s.Items.GroupBy(i => i.Id).ToDictionary(g => g.Key, g => g.First());
         s.Items.RemoveAll(i => i.Type == ItemType.Link &&
             !(ids.TryGetValue(i.LinkTargetId ?? "", out var t) && IsLaunchable(t)));
 
@@ -162,6 +162,23 @@ public static class ItemTree
         {
             if (i.ParentId != null && (!groups.TryGetValue(i.ParentId, out var g) || g.CategoryId != i.CategoryId || g.Id == i.Id))
                 i.ParentId = null;
+        }
+
+        // グループの循環（A の中に B、B の中に A）を断つ。どのリングにも出ず、中身に辿り着けなくなるため
+        foreach (var g in groups.Values)
+        {
+            var seen = new HashSet<string>();
+            var cur = g;
+            while (cur.ParentId != null && seen.Add(cur.Id))
+            {
+                if (!groups.TryGetValue(cur.ParentId, out var parent)) break;
+                if (parent.Id == g.Id)
+                {
+                    g.ParentId = null; // 循環の入口をカテゴリの直下へ
+                    break;
+                }
+                cur = parent;
+            }
         }
 
         foreach (var bucket in s.Items.GroupBy(i => (i.CategoryId, i.ParentId)))
@@ -229,11 +246,13 @@ public static class ItemTree
     }
 
     /// <summary>グループの高さ（中にグループが無ければ 1）。</summary>
-    private static int Height(AppSettings s, LaunchItem group)
+    private static int Height(AppSettings s, LaunchItem group, HashSet<string>? seen = null)
     {
+        seen ??= new HashSet<string>();
+        if (!seen.Add(group.Id)) return 0; // 循環していても止まるように
         int max = 0;
         foreach (var child in s.Items.Where(i => i.ParentId == group.Id && i.CategoryId == group.CategoryId && i.Type == ItemType.Group && i.Id != group.Id))
-            max = Math.Max(max, Height(s, child));
+            max = Math.Max(max, Height(s, child, seen));
         return max + 1;
     }
 

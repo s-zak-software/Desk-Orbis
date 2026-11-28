@@ -143,16 +143,24 @@ public partial class App : Application
         return (true, message);
     }
 
-    /// <summary>設定画面からの保存。新しいホットキーを登録できた場合のみ保存する。</summary>
+    /// <summary>
+    /// 設定の保存。ホットキーを変えた場合は、新しいホットキーを登録できたときだけ保存する。
+    /// 変えていない場合は（他のアプリに使われていて今も無効でも）そのまま保存する。項目の編集などができなくならないように。
+    /// </summary>
     private string? ApplySettings(AppSettings next)
     {
+        bool hotkeyChanged = !string.Equals(next.Hotkey, _settings.Hotkey, StringComparison.OrdinalIgnoreCase);
         if (!HotkeyGesture.TryParse(next.Hotkey, out var gesture))
-            return "ホットキーの形式が正しくありません。";
-
-        if (!_hotkey!.Register(gesture))
         {
-            RegisterHotkey(); // 元のホットキーに戻す
-            return $"ホットキー {gesture.Text} は他のアプリが使用中のため登録できません。別のキーを指定してください。";
+            if (hotkeyChanged) return "ホットキーの形式が正しくありません。";
+        }
+        else if (!_hotkey!.Register(gesture))
+        {
+            if (hotkeyChanged)
+            {
+                RegisterHotkey(); // 元のホットキーに戻す
+                return $"ホットキー {gesture.Text} は他のアプリが使用中のため登録できません。別のキーを指定してください。";
+            }
         }
 
         try
@@ -185,17 +193,32 @@ public partial class App : Application
 
     private void ReloadSettings()
     {
-        var load = _store.Load();
-        _settings = load.Settings;
+        if (_settingsWindow != null)
+        {
+            _tray?.ShowBalloon("設定画面を閉じてから再読み込みしてください。", warning: true);
+            return;
+        }
+        // 読めない（書き間違いなど）ときは今の設定のまま動かし、ファイルにも触れない（直してもう一度読み込める）
+        if (!_store.TryReadCurrent(out var settings, out var error))
+        {
+            _tray?.ShowBalloon($"設定ファイルを読み込めなかったため、今の設定のまま動作しています。ファイルを直してから、もう一度再読み込みしてください。\n({error})", warning: true);
+            return;
+        }
+        _settings = settings!;
         _icons.Clear();
+        _orbit?.CloseMenu();
         var hotkeyMessage = RegisterHotkey();
-
-        if (load.Warning != null) _tray?.ShowBalloon(load.Warning, warning: true);
-        else _tray?.ShowBalloon("設定を再読み込みしました。" + (hotkeyMessage.warning ? "\n" + hotkeyMessage.text : ""), hotkeyMessage.warning);
+        _tray?.ShowBalloon("設定を再読み込みしました。" + (hotkeyMessage.warning ? "\n" + hotkeyMessage.text : ""), hotkeyMessage.warning);
     }
 
     private void ExitApp()
     {
+        // 設定画面に未保存の変更があれば確認する（「いいえ」なら終了しない）
+        if (_settingsWindow != null)
+        {
+            _settingsWindow.Close();
+            if (_settingsWindow != null) return;
+        }
         _orbit?.ForceClose();
         Shutdown();
     }
