@@ -15,7 +15,16 @@ public sealed class AppSettings
     /// <summary>展開アニメーションの有無。</summary>
     public bool Animation { get; set; } = true;
 
-    /// <summary>第1リングのカテゴリ。Slot 0〜7（0=12時、時計回りに45°ずつ）。</summary>
+    /// <summary>カテゴリにマウスを乗せると第2リングを展開する。</summary>
+    public bool HoverExpand { get; set; } = true;
+
+    /// <summary>マウスを乗せてから展開するまでの時間(ms)。通過しただけで切り替わるのを防ぐ。0で即時。</summary>
+    public int HoverDelayMs { get; set; } = 180;
+
+    /// <summary>
+    /// 第1リングのカテゴリ。Slot 0〜7（0=12時、時計回りに45°ずつ）。
+    /// Slot が無効・重複の場合は 上→右→下→左→斜め の順で空きに配置する。
+    /// </summary>
     public List<Category> Categories { get; set; } = new();
 
     public List<LaunchItem> Items { get; set; } = new();

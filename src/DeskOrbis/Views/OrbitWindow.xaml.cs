@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -18,7 +19,13 @@ namespace DeskOrbis.Views;
 
 /// <summary>
 /// 円形メニュー本体。中央ハブ・第1リング（カテゴリ8方向）・第2リング（項目）。
-/// 寸法はすべて DIP。試作中に調整しやすいよう定数にまとめている。
+/// 寸法はすべて DIP。角度は 0°=12時、時計回り。
+///
+/// キーボード操作（進入方向を「アンカー」とする）:
+///   アンカーと同じ向き → 次のリングへ進む
+///   直角の向き         → リングを回転し、アンカー位置のアイコンを切り替える
+///   反対の向き         → 1階層戻る
+/// 回転はメニューを開くたびに初期配置へ戻す（マウス操作の位置記憶を崩さないため）。
 /// </summary>
 public partial class OrbitWindow : Window
 {
@@ -32,9 +39,12 @@ public partial class OrbitWindow : Window
     private const double ItemRadius = 26;       // 項目ボタンの半径
     private const double DiscRadiusFull = 306;
     private const double DiscRadiusHome = InnerRadius + CategoryRadius + 18;
-    private const int ItemsPerPage = 8;
-    private const double SlotAngle = 45;
-    private static readonly TimeSpan AnimTime = TimeSpan.FromMilliseconds(160);
+    private const int RingSlots = 8;
+    private const double SlotAngle = 360.0 / RingSlots;
+    private const double AnimMs = 160;
+
+    /// <summary>カテゴリ配置の優先順: 上→右→下→左→右上→右下→左下→左上。</summary>
+    private static readonly int[] SlotPriority = { 0, 2, 4, 6, 1, 3, 5, 7 };
 
     // ---- 配色（ダーク基調） ----
     private static readonly SolidColorBrush DiscFill = MakeBrush("#E8171A20");
@@ -51,14 +61,82 @@ public partial class OrbitWindow : Window
     private static readonly SolidColorBrush ErrorText = MakeBrush("#FFFFB4AB");
     private static readonly FontFamily IconFont = new("Segoe Fluent Icons, Segoe MDL2 Assets");
 
+    private enum Level
+    {
+        Home,       // カテゴリ未選択
+        Category,   // カテゴリ選択中（第2リング展開）
+        Item,       // 第2リングの項目にキーボードフォーカス
+    }
+
+    private sealed class CategoryNode
+    {
+        public required Category Category { get; init; }
+        public required int Slot { get; init; }
+        public required Border Shell { get; init; }
+        public required TextBlock Glyph { get; init; }
+        public required TextBlock Label { get; init; }
+    }
+
+    private sealed class ItemNode
+    {
+        public required LaunchItem Item { get; init; }
+        public required int Index { get; init; }
+        public required Border Shell { get; init; }
+        public required TextBlock Label { get; init; }
+        public required Brush BaseStroke { get; init; }
+    }
+
+    /// <summary>回転用の簡易トゥイーン（イーズアウト）。</summary>
+    private sealed class Tween
+    {
+        private readonly Action<double> _apply;
+        private double _from;
+        private double _startMs;
+
+        public Tween(Action<double> apply) => _apply = apply;
+
+        public bool Active { get; private set; }
+        public double Target { get; private set; }
+
+        public void Start(double from, double to, double nowMs)
+        {
+            _from = from;
+            Target = to;
+            _startMs = nowMs;
+            Active = true;
+        }
+
+        public void Jump(double to)
+        {
+            Target = to;
+            Active = false;
+            _apply(to);
+        }
+
+        public void Update(double nowMs)
+        {
+            if (!Active) return;
+            double t = Math.Min(1, (nowMs - _startMs) / AnimMs);
+            double eased = 1 - Math.Pow(1 - t, 3);
+            _apply(_from + (Target - _from) * eased);
+            if (t >= 1) Active = false;
+        }
+    }
+
     private readonly Func<AppSettings> _getSettings;
     private readonly IconProvider _icons;
+    private readonly Stopwatch _clock = Stopwatch.StartNew();
+    private readonly Tween _innerTween;
+    private readonly Tween _outerTween;
+    private bool _renderingHooked;
 
     private readonly Ellipse _disc = new();
     private readonly ScaleTransform _discScale = new(1, 1, DiscRadiusFull, DiscRadiusFull);
     private readonly ScaleTransform _rootScale = new(1, 1, Center, Center);
     private readonly Canvas _innerLayer = new();
     private readonly Canvas _outerLayer = new();
+    private readonly Canvas _outerItems = new();
+    private readonly Ellipse _outerRing;
     private readonly ScaleTransform _outerScale = new(1, 1, Center, Center);
     private readonly Border _hub = new();
     private readonly TextBlock _hubGlyph = new();
@@ -67,16 +145,28 @@ public partial class OrbitWindow : Window
     private readonly Border _message = new();
     private readonly TextBlock _messageText = new();
     private readonly DispatcherTimer _messageTimer = new() { Interval = TimeSpan.FromSeconds(4) };
+    private readonly DispatcherTimer _hoverTimer = new();
 
-    private Category? _current;
-    private List<LaunchItem> _currentItems = new();
-    private int _page;
+    private readonly List<CategoryNode> _categories = new();   // Slot 昇順（=時計回り）
+    private readonly List<(int Slot, Ellipse Dot)> _emptySlots = new();
+    private readonly List<ItemNode> _items = new();
+
+    private CategoryNode? _selected;
+    private Level _level;
+    private double _innerRotation;   // 第1リングの回転角（表示中の値）
+    private double _outerPos;        // 第2リングの位置（表示中の値、項目インデックス単位）
+    private int _outerCenter;        // 第2リングの論理位置。アンカーにある項目 = _outerCenter mod n
+    private Point? _lastMouse;
+    private CategoryNode? _hoverCandidate;
     private bool _allowClose;
 
     public OrbitWindow(Func<AppSettings> getSettings, IconProvider icons)
     {
         _getSettings = getSettings;
         _icons = icons;
+        _innerTween = new Tween(v => { _innerRotation = v; LayoutInner(); LayoutOuter(); });
+        _outerTween = new Tween(v => { _outerPos = v; LayoutOuter(); });
+        _outerRing = Ring(OuterRadius);
         InitializeComponent();
 
         Width = WindowSize;
@@ -86,10 +176,14 @@ public partial class OrbitWindow : Window
         Deactivated += (_, _) => CloseMenu();
         PreviewKeyDown += OnPreviewKeyDown;
         PreviewMouseWheel += OnPreviewMouseWheel;
+        PreviewMouseMove += OnPreviewMouseMove;
         _messageTimer.Tick += (_, _) => HideMessage();
+        _hoverTimer.Tick += (_, _) => CommitHover();
     }
 
     private bool AnimationEnabled => _getSettings().Animation;
+
+    private int FocusedIndex => _items.Count == 0 ? -1 : Mod(_outerCenter, _items.Count);
 
     // =====================================================================
     // 表示・非表示
@@ -97,11 +191,16 @@ public partial class OrbitWindow : Window
 
     public void Open()
     {
-        _current = null;
-        _page = 0;
+        CancelHover();
         HideMessage();
-        BuildInner();
-        _outerLayer.Children.Clear();
+        _selected = null;
+        _level = Level.Home;
+        _outerCenter = 0;
+        _outerTween.Jump(0);
+        _innerTween.Jump(0);
+
+        BuildCategoryNodes(_getSettings());
+        ClearItems();
         SetNow(_discScale, ScaleTransform.ScaleXProperty, DiscRadiusHome / DiscRadiusFull);
         SetNow(_discScale, ScaleTransform.ScaleYProperty, DiscRadiusHome / DiscRadiusFull);
         UpdateHub();
@@ -115,6 +214,7 @@ public partial class OrbitWindow : Window
         Activate();
         NativeMethods.SetForegroundWindow(new WindowInteropHelper(this).Handle);
         Focus();
+        _lastMouse = CursorInWindow();
 
         if (AnimationEnabled)
         {
@@ -133,6 +233,7 @@ public partial class OrbitWindow : Window
     public void CloseMenu()
     {
         if (!IsVisible) return;
+        CancelHover();
         HideMessage();
         Hide();
     }
@@ -177,6 +278,12 @@ public partial class OrbitWindow : Window
         NativeMethods.SetWindowPos(hwnd, NativeMethods.HWND_TOPMOST, x, y, size, size, NativeMethods.SWP_NOACTIVATE);
     }
 
+    private Point CursorInWindow()
+    {
+        NativeMethods.GetCursorPos(out var pt);
+        return PointFromScreen(new Point(pt.X, pt.Y));
+    }
+
     // =====================================================================
     // 構築
     // =====================================================================
@@ -196,10 +303,11 @@ public partial class OrbitWindow : Window
         Place(_disc, Center - DiscRadiusFull, Center - DiscRadiusFull);
         Root.Children.Add(_disc);
 
-        // 第1リングの軌道線
         Root.Children.Add(Ring(InnerRadius));
 
         _outerLayer.RenderTransform = _outerScale;
+        _outerLayer.Children.Add(_outerRing);
+        _outerLayer.Children.Add(_outerItems);
         Root.Children.Add(_outerLayer);
         Root.Children.Add(_innerLayer);
 
@@ -221,8 +329,8 @@ public partial class OrbitWindow : Window
         _hubSub.Foreground = TextDim;
         _hubSub.HorizontalAlignment = HorizontalAlignment.Center;
         _hubSub.TextAlignment = TextAlignment.Center;
-        _hubSub.TextWrapping = TextWrapping.Wrap;
-        _hubSub.MaxWidth = HubRadius * 2 - 20;
+        _hubSub.TextTrimming = TextTrimming.CharacterEllipsis;
+        _hubSub.MaxWidth = HubRadius * 2 - 18;
         _hubSub.Margin = new Thickness(0, 2, 0, 0);
 
         _hub.Width = _hub.Height = HubRadius * 2;
@@ -235,9 +343,9 @@ public partial class OrbitWindow : Window
             VerticalAlignment = VerticalAlignment.Center,
             Children = { _hubGlyph, _hubTitle, _hubSub },
         };
-        _hub.MouseEnter += (_, _) => { if (_current != null) _hub.Background = NodeHover; };
+        _hub.MouseEnter += (_, _) => { if (_selected != null) _hub.Background = NodeHover; };
         _hub.MouseLeave += (_, _) => _hub.Background = NodeFill;
-        OnClick(_hub, () => { if (_current != null) GoHome(); });
+        OnClick(_hub, () => { if (_selected != null) GoHome(); });
         Place(_hub, Center - HubRadius, Center - HubRadius);
         Root.Children.Add(_hub);
 
@@ -257,83 +365,111 @@ public partial class OrbitWindow : Window
         Root.Children.Add(_message);
     }
 
-    private void BuildInner()
+    /// <summary>第1リングのノードを作る。Slot が無効・重複のカテゴリは優先順で空きに置く。</summary>
+    private void BuildCategoryNodes(AppSettings settings)
     {
         _innerLayer.Children.Clear();
-        var categories = _getSettings().Categories;
+        _categories.Clear();
+        _emptySlots.Clear();
 
-        for (int slot = 0; slot < 8; slot++)
+        var used = new HashSet<int>();
+        var placed = new List<(Category Cat, int Slot)>();
+        var pending = new List<Category>();
+
+        foreach (var c in settings.Categories)
         {
-            var (x, y) = Polar(InnerRadius, slot * SlotAngle);
-            var cat = categories.FirstOrDefault(c => c.Slot == slot);
-
-            if (cat == null)
-            {
-                // 空きスロット: 軌道上の小さな点
-                var dot = new Ellipse { Width = 6, Height = 6, Fill = NodeStroke, IsHitTestVisible = false };
-                Place(dot, x - 3, y - 3);
-                _innerLayer.Children.Add(dot);
-                continue;
-            }
-
-            bool selected = _current?.Id == cat.Id;
-            var node = CreateNodeShell(CategoryRadius, selected ? AccentFill : NodeFill, selected ? Accent : NodeStroke);
-            node.Child = new StackPanel
-            {
-                VerticalAlignment = VerticalAlignment.Center,
-                Children =
-                {
-                    new TextBlock
-                    {
-                        Text = cat.Glyph, FontFamily = IconFont, FontSize = 19,
-                        Foreground = selected ? Accent : TextMain,
-                        HorizontalAlignment = HorizontalAlignment.Center,
-                    },
-                    new TextBlock
-                    {
-                        Text = cat.Name, FontSize = 10.5, Margin = new Thickness(0, 3, 0, 0),
-                        Foreground = selected ? Accent : TextDim,
-                        HorizontalAlignment = HorizontalAlignment.Center,
-                        TextTrimming = TextTrimming.CharacterEllipsis,
-                        MaxWidth = CategoryRadius * 2 - 8,
-                    },
-                },
-            };
-            OnClick(node, () => SelectCategory(cat));
-            Place(node, x - CategoryRadius, y - CategoryRadius);
-            _innerLayer.Children.Add(node);
+            if (c.Slot is >= 0 and < RingSlots && used.Add(c.Slot)) placed.Add((c, c.Slot));
+            else pending.Add(c);
         }
+        foreach (var c in pending)
+        {
+            foreach (var s in SlotPriority)
+            {
+                if (used.Add(s))
+                {
+                    placed.Add((c, s));
+                    break;
+                }
+            }
+            // 9個目以降は表示しない
+        }
+
+        for (int slot = 0; slot < RingSlots; slot++)
+        {
+            if (used.Contains(slot)) continue;
+            var dot = new Ellipse { Width = 6, Height = 6, Fill = NodeStroke, IsHitTestVisible = false };
+            _emptySlots.Add((slot, dot));
+            _innerLayer.Children.Add(dot);
+        }
+
+        foreach (var (cat, slot) in placed.OrderBy(p => p.Slot))
+        {
+            var node = CreateCategoryNode(cat, slot);
+            _categories.Add(node);
+            _innerLayer.Children.Add(node.Shell);
+        }
+
+        LayoutInner();
     }
 
-    private void BuildOuter(bool animate)
+    private CategoryNode CreateCategoryNode(Category cat, int slot)
     {
-        _outerLayer.Children.Clear();
-        if (_current == null) return;
-
-        _outerLayer.Children.Add(Ring(OuterRadius));
-
-        var pageItems = _currentItems.Skip(_page * ItemsPerPage).Take(ItemsPerPage).ToList();
-        // 選択カテゴリの方向を中心に左右へ並べる（マウス移動を短くする）
-        double baseAngle = _current.Slot * SlotAngle - (pageItems.Count - 1) / 2.0 * SlotAngle;
-
-        for (int i = 0; i < pageItems.Count; i++)
+        var glyph = new TextBlock
         {
-            var item = pageItems[i];
-            var (x, y) = Polar(OuterRadius, baseAngle + i * SlotAngle);
+            Text = cat.Glyph,
+            FontFamily = IconFont,
+            FontSize = 19,
+            HorizontalAlignment = HorizontalAlignment.Center,
+        };
+        var label = new TextBlock
+        {
+            Text = cat.Name,
+            FontSize = 10.5,
+            Margin = new Thickness(0, 3, 0, 0),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            MaxWidth = CategoryRadius * 2 - 8,
+        };
+        var shell = CreateShell(CategoryRadius);
+        shell.Child = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { glyph, label } };
 
-            var node = CreateNodeShell(ItemRadius, NodeFill, ParseColor(item.Color) ?? NodeStroke);
+        var node = new CategoryNode { Category = cat, Slot = slot, Shell = shell, Glyph = glyph, Label = label };
+        shell.MouseEnter += (_, _) => ApplyCategoryStyle(node);
+        shell.MouseLeave += (_, _) => ApplyCategoryStyle(node);
+        OnClick(shell, () =>
+        {
+            CancelHover();
+            SelectCategory(node);
+        });
+        ApplyCategoryStyle(node);
+        return node;
+    }
+
+    private void BuildItemNodes(Category cat)
+    {
+        _outerItems.Children.Clear();
+        _items.Clear();
+        _outerCenter = 0;
+        _outerTween.Jump(0);
+
+        var list = _getSettings().Items
+            .Where(i => i.Enabled && i.CategoryId == cat.Id)
+            .OrderBy(i => i.Order)
+            .ToList();
+
+        for (int i = 0; i < list.Count; i++)
+        {
+            var item = list[i];
+            var shell = CreateShell(ItemRadius);
             var icon = _icons.Get(item);
-            node.Child = icon != null
+            shell.Child = icon != null
                 ? new Image { Source = icon, Width = 28, Height = 28, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
                 : new TextBlock
                 {
                     Text = GlyphFor(item.Type), FontFamily = IconFont, FontSize = 20, Foreground = TextMain,
                     HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
                 };
-            node.ToolTip = $"{item.Name}\n{item.Target}";
-            OnClick(node, () => RunItem(item));
-            Place(node, x - ItemRadius, y - ItemRadius);
-            _outerLayer.Children.Add(node);
+            shell.ToolTip = $"{item.Name}\n{item.Target}";
 
             var label = new TextBlock
             {
@@ -345,11 +481,100 @@ public partial class OrbitWindow : Window
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 IsHitTestVisible = false,
             };
-            Place(label, x - 52, y + ItemRadius + 3);
-            _outerLayer.Children.Add(label);
+
+            var node = new ItemNode { Item = item, Index = i, Shell = shell, Label = label, BaseStroke = ParseColor(item.Color) ?? NodeStroke };
+            shell.MouseEnter += (_, _) => ApplyItemStyle(node);
+            shell.MouseLeave += (_, _) => ApplyItemStyle(node);
+            OnClick(shell, () => RunItem(item));
+            ApplyItemStyle(node);
+
+            _items.Add(node);
+            _outerItems.Children.Add(shell);
+            _outerItems.Children.Add(label);
         }
 
-        if (animate && AnimationEnabled)
+        _outerRing.Visibility = Visibility.Visible;
+        LayoutOuter();
+    }
+
+    private void ClearItems()
+    {
+        _outerItems.Children.Clear();
+        _items.Clear();
+        _outerRing.Visibility = Visibility.Collapsed;
+    }
+
+    // =====================================================================
+    // 配置
+    // =====================================================================
+
+    private void LayoutInner()
+    {
+        foreach (var node in _categories)
+        {
+            var (x, y) = Polar(InnerRadius, node.Slot * SlotAngle + _innerRotation);
+            Place(node.Shell, x - CategoryRadius, y - CategoryRadius);
+        }
+        foreach (var (slot, dot) in _emptySlots)
+        {
+            var (x, y) = Polar(InnerRadius, slot * SlotAngle + _innerRotation);
+            Place(dot, x - 3, y - 3);
+        }
+    }
+
+    /// <summary>
+    /// 第2リングは選択カテゴリの方向（アンカー）を中心にしたカルーセル。
+    /// アンカー位置に _outerPos 番目の項目、時計回りに次の項目が並ぶ。
+    /// 端から押し出された項目はフェードして反対側から入る。
+    /// </summary>
+    private void LayoutOuter()
+    {
+        int n = _items.Count;
+        if (_selected == null || n == 0) return;
+
+        double anchor = _selected.Slot * SlotAngle + _innerRotation;
+        int kMin = n >= RingSlots ? -(RingSlots / 2 - 1) : -((n - 1) / 2);
+        int kMax = n >= RingSlots ? RingSlots / 2 : kMin + n - 1;
+        double lo = kMin - 0.5;
+
+        foreach (var node in _items)
+        {
+            double k = Mod(node.Index - _outerPos - lo, n) + lo;
+            double outside = Math.Max(0, Math.Max(kMin - k, k - kMax));
+            double opacity = n == RingSlots ? 1 : Math.Clamp(1 - 2 * outside, 0, 1);
+
+            var (x, y) = Polar(OuterRadius, anchor + k * SlotAngle);
+            Place(node.Shell, x - ItemRadius, y - ItemRadius);
+            Place(node.Label, x - 52, y + ItemRadius + 3);
+            node.Shell.Opacity = opacity;
+            node.Label.Opacity = opacity;
+            node.Shell.IsHitTestVisible = opacity > 0.5;
+        }
+    }
+
+    // =====================================================================
+    // 状態遷移
+    // =====================================================================
+
+    private void SelectCategory(CategoryNode node)
+    {
+        _level = Level.Category;
+        if (node == _selected)
+        {
+            RefreshFocus();
+            return;
+        }
+
+        bool wasHome = _selected == null;
+        var prev = _selected;
+        _selected = node;
+        if (prev != null) ApplyCategoryStyle(prev);
+        ApplyCategoryStyle(node);
+
+        BuildItemNodes(node.Category);
+        if (wasHome) AnimateDisc(1.0);
+
+        if (AnimationEnabled)
         {
             Animate(_outerLayer, OpacityProperty, 0, 1);
             Animate(_outerScale, ScaleTransform.ScaleXProperty, 0.92, 1);
@@ -361,62 +586,16 @@ public partial class OrbitWindow : Window
             SetNow(_outerScale, ScaleTransform.ScaleXProperty, 1);
             SetNow(_outerScale, ScaleTransform.ScaleYProperty, 1);
         }
-    }
-
-    private void UpdateHub()
-    {
-        if (_current == null)
-        {
-            _hubGlyph.Visibility = Visibility.Collapsed;
-            _hubTitle.Text = "Desk-Orbis";
-            _hubSub.Text = "";
-            _hub.Cursor = null;
-            return;
-        }
-
-        _hubGlyph.Visibility = Visibility.Visible;
-        _hubTitle.Text = _current.Name;
-        int pages = PageCount;
-        _hubSub.Text = _currentItems.Count == 0 ? "項目がありません"
-            : pages > 1 ? $"{_page + 1} / {pages}  ホイールで切替"
-            : "";
-        _hub.Cursor = Cursors.Hand;
-    }
-
-    // =====================================================================
-    // 操作
-    // =====================================================================
-
-    private int PageCount => Math.Max(1, (_currentItems.Count + ItemsPerPage - 1) / ItemsPerPage);
-
-    private void SelectCategory(Category cat)
-    {
-        if (_current?.Id == cat.Id)
-        {
-            GoHome();
-            return;
-        }
-
-        bool wasHome = _current == null;
-        _current = cat;
-        _page = 0;
-        _currentItems = _getSettings().Items
-            .Where(i => i.Enabled && i.CategoryId == cat.Id)
-            .OrderBy(i => i.Order)
-            .ToList();
-
-        BuildInner();
-        if (wasHome) AnimateDisc(1.0);
-        BuildOuter(animate: true);
-        UpdateHub();
+        RefreshFocus();
     }
 
     private void GoHome()
     {
-        _current = null;
-        _currentItems = new();
-        BuildInner();
-        _outerLayer.Children.Clear();
+        var prev = _selected;
+        _selected = null;
+        _level = Level.Home;
+        if (prev != null) ApplyCategoryStyle(prev);
+        ClearItems();
         AnimateDisc(DiscRadiusHome / DiscRadiusFull);
         UpdateHub();
     }
@@ -428,24 +607,259 @@ public partial class OrbitWindow : Window
         else ShowMessage(result.Error ?? "起動に失敗しました");
     }
 
+    /// <summary>第1リングを回転し、隣のカテゴリをアンカー位置に持ってくる。</summary>
+    private void RotateCategory(bool clockwise, double anchor)
+    {
+        int n = _categories.Count;
+        if (n < 2 || _selected == null) return;
+
+        int i = _categories.IndexOf(_selected);
+        var next = _categories[Mod(i + (clockwise ? 1 : -1), n)];
+        double angle = TargetAngle(next);
+        double delta = clockwise ? -Mod(angle - anchor, 360) : Mod(anchor - angle, 360);
+
+        RotateInnerBy(delta);
+        SelectCategory(next);
+    }
+
+    /// <summary>第2リングを1つ回転。step=+1 で時計回り側の項目がアンカーへ来る。</summary>
+    private void RotateOuter(int step)
+    {
+        if (_items.Count <= 1) return;
+        _outerCenter += step;
+        AnimateTween(_outerTween, _outerPos, _outerCenter);
+        RefreshFocus();
+    }
+
+    private void RotateInnerBy(double delta)
+    {
+        if (Math.Abs(delta) < 0.001) return;
+        AnimateTween(_innerTween, _innerRotation, _innerTween.Target + delta);
+    }
+
+    /// <summary>回転完了後の角度（アニメーション途中でも最終値で判断する）。</summary>
+    private double TargetAngle(CategoryNode node) => Mod(node.Slot * SlotAngle + _innerTween.Target, 360);
+
+    // =====================================================================
+    // 入力: キーボード
+    // =====================================================================
+
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Escape)
+        // Alt を押したままの場合は SystemKey に入る
+        var key = e.Key == Key.System ? e.SystemKey : e.Key;
+        switch (key)
         {
-            if (_current != null) GoHome();
-            else CloseMenu();
-            e.Handled = true;
+            case Key.Up: HandleDirection(0); break;
+            case Key.Right: HandleDirection(90); break;
+            case Key.Down: HandleDirection(180); break;
+            case Key.Left: HandleDirection(270); break;
+            case Key.Enter: HandleEnter(); break;
+            case Key.Escape: HandleEscape(); break;
+            default: return;
+        }
+        e.Handled = true;
+    }
+
+    private void HandleDirection(double dir)
+    {
+        if (_categories.Count == 0) return;
+        CancelHover();
+
+        // ホーム、またはマウスで斜め位置のカテゴリを選んでいる場合:
+        // 押した方向に最も近いカテゴリを選び、その方向へ回転させる
+        if (_selected == null || !IsCardinal(TargetAngle(_selected)))
+        {
+            var node = _categories
+                .OrderBy(c => AngleDistance(TargetAngle(c), dir))
+                .ThenBy(c => c == _selected ? 0 : 1)
+                .First();
+            RotateInnerBy(NormalizeSigned(dir - TargetAngle(node)));
+            SelectCategory(node);
+            return;
+        }
+
+        double anchor = TargetAngle(_selected);
+        double rel = NormalizeSigned(dir - anchor);
+
+        if (Math.Abs(rel) < 1)
+        {
+            // 同じ向き: 次のリングへ
+            if (_level == Level.Category && _items.Count > 0)
+            {
+                _level = Level.Item;
+                RefreshFocus();
+            }
+        }
+        else if (Math.Abs(rel) > 179)
+        {
+            // 反対の向き: 戻る
+            if (_level == Level.Item)
+            {
+                _level = Level.Category;
+                RefreshFocus();
+            }
+            else
+            {
+                GoHome();
+            }
+        }
+        else
+        {
+            // 直角の向き: 回転（rel>0 なら時計回り側の隣がアンカーへ来る）
+            bool clockwise = rel > 0;
+            if (_level == Level.Item) RotateOuter(clockwise ? 1 : -1);
+            else RotateCategory(clockwise, anchor);
         }
     }
 
+    private void HandleEnter()
+    {
+        if (_level == Level.Item && FocusedIndex >= 0)
+        {
+            RunItem(_items[FocusedIndex].Item);
+        }
+        else if (_level == Level.Category && _items.Count > 0)
+        {
+            _level = Level.Item;
+            RefreshFocus();
+        }
+    }
+
+    private void HandleEscape()
+    {
+        switch (_level)
+        {
+            case Level.Item:
+                _level = Level.Category;
+                RefreshFocus();
+                break;
+            case Level.Category:
+                GoHome();
+                break;
+            default:
+                CloseMenu();
+                break;
+        }
+    }
+
+    // =====================================================================
+    // 入力: マウス
+    // =====================================================================
+
     private void OnPreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
-        if (_current == null || PageCount <= 1) return;
-        int step = e.Delta < 0 ? 1 : -1;
-        _page = (_page + step + PageCount) % PageCount;
-        BuildOuter(animate: true);
-        UpdateHub();
+        if (_selected == null || _items.Count <= 1) return;
+        RotateOuter(e.Delta < 0 ? 1 : -1);
         e.Handled = true;
+    }
+
+    /// <summary>
+    /// ホバー展開。実際にマウスが動いたときだけ判定する
+    /// （回転でアイコンが静止カーソルの下に来ても反応させない）。
+    /// </summary>
+    private void OnPreviewMouseMove(object sender, MouseEventArgs e)
+    {
+        var p = e.GetPosition(this);
+        if (_lastMouse is Point last && Math.Abs(p.X - last.X) < 0.5 && Math.Abs(p.Y - last.Y) < 0.5) return;
+        _lastMouse = p;
+
+        var settings = _getSettings();
+        if (!settings.HoverExpand) return;
+
+        var node = CategoryAt(e.GetPosition(Root));
+        if (node == null || node == _selected)
+        {
+            CancelHover();
+            return;
+        }
+        if (node == _hoverCandidate) return;
+
+        _hoverCandidate = node;
+        _hoverTimer.Stop();
+        if (settings.HoverDelayMs <= 0)
+        {
+            CommitHover();
+            return;
+        }
+        _hoverTimer.Interval = TimeSpan.FromMilliseconds(settings.HoverDelayMs);
+        _hoverTimer.Start();
+    }
+
+    private void CommitHover()
+    {
+        _hoverTimer.Stop();
+        var node = _hoverCandidate;
+        _hoverCandidate = null;
+        if (node == null || !IsVisible) return;
+        if (CategoryAt(Mouse.GetPosition(Root)) != node) return;
+        SelectCategory(node);
+    }
+
+    private void CancelHover()
+    {
+        _hoverTimer.Stop();
+        _hoverCandidate = null;
+    }
+
+    private CategoryNode? CategoryAt(Point p)
+    {
+        foreach (var node in _categories)
+        {
+            var (x, y) = Polar(InnerRadius, node.Slot * SlotAngle + _innerRotation);
+            double dx = p.X - x, dy = p.Y - y;
+            if (dx * dx + dy * dy <= CategoryRadius * CategoryRadius) return node;
+        }
+        return null;
+    }
+
+    // =====================================================================
+    // 表示更新
+    // =====================================================================
+
+    private void RefreshFocus()
+    {
+        foreach (var node in _items) ApplyItemStyle(node);
+        UpdateHub();
+    }
+
+    private void ApplyCategoryStyle(CategoryNode node)
+    {
+        bool selected = node == _selected;
+        node.Shell.Background = selected ? AccentFill : node.Shell.IsMouseOver ? NodeHover : NodeFill;
+        node.Shell.BorderBrush = selected ? Accent : NodeStroke;
+        node.Glyph.Foreground = selected ? Accent : TextMain;
+        node.Label.Foreground = selected ? Accent : TextDim;
+    }
+
+    private void ApplyItemStyle(ItemNode node)
+    {
+        bool focused = _level == Level.Item && node.Index == FocusedIndex;
+        node.Shell.Background = focused ? AccentFill : node.Shell.IsMouseOver ? NodeHover : NodeFill;
+        node.Shell.BorderBrush = focused ? Accent : node.BaseStroke;
+        node.Shell.BorderThickness = new Thickness(focused ? 2 : 1);
+        node.Label.Foreground = focused ? Accent : TextMain;
+    }
+
+    private void UpdateHub()
+    {
+        if (_selected == null)
+        {
+            _hubGlyph.Visibility = Visibility.Collapsed;
+            _hubTitle.Text = "Desk-Orbis";
+            _hubSub.Text = "";
+            _hub.Cursor = null;
+            return;
+        }
+
+        _hubGlyph.Visibility = Visibility.Visible;
+        _hubTitle.Text = _selected.Category.Name;
+        int n = _items.Count;
+        _hubSub.Text = n == 0 ? "項目がありません"
+            : _level == Level.Item ? _items[FocusedIndex].Item.Name
+            : n > RingSlots ? $"{FocusedIndex + 1} / {n}"
+            : "";
+        _hub.Cursor = Cursors.Hand;
     }
 
     private void ShowMessage(string text)
@@ -464,64 +878,34 @@ public partial class OrbitWindow : Window
     }
 
     // =====================================================================
-    // ヘルパー
+    // アニメーション
     // =====================================================================
 
-    /// <summary>角度は 0°=12時、時計回り。</summary>
-    private static (double x, double y) Polar(double radius, double angleDeg)
+    private void AnimateTween(Tween tween, double current, double target)
     {
-        var rad = angleDeg * Math.PI / 180.0;
-        return (Center + radius * Math.Sin(rad), Center - radius * Math.Cos(rad));
+        if (!AnimationEnabled)
+        {
+            tween.Jump(target);
+            return;
+        }
+        tween.Start(current, target, _clock.Elapsed.TotalMilliseconds);
+        if (!_renderingHooked)
+        {
+            CompositionTarget.Rendering += OnRendering;
+            _renderingHooked = true;
+        }
     }
 
-    private static Ellipse Ring(double radius)
+    private void OnRendering(object? sender, EventArgs e)
     {
-        var e = new Ellipse
+        double now = _clock.Elapsed.TotalMilliseconds;
+        _innerTween.Update(now);
+        _outerTween.Update(now);
+        if (!_innerTween.Active && !_outerTween.Active)
         {
-            Width = radius * 2,
-            Height = radius * 2,
-            Stroke = OrbitLine,
-            StrokeThickness = 1,
-            IsHitTestVisible = false,
-        };
-        Place(e, Center - radius, Center - radius);
-        return e;
-    }
-
-    private static Border CreateNodeShell(double radius, Brush fill, Brush stroke)
-    {
-        var b = new Border
-        {
-            Width = radius * 2,
-            Height = radius * 2,
-            CornerRadius = new CornerRadius(radius),
-            Background = fill,
-            BorderBrush = stroke,
-            BorderThickness = new Thickness(1),
-            Cursor = Cursors.Hand,
-        };
-        b.MouseEnter += (_, _) => { if (fill == NodeFill) b.Background = NodeHover; };
-        b.MouseLeave += (_, _) => b.Background = fill;
-        return b;
-    }
-
-    /// <summary>押した要素の上で離したときだけ実行する（クリック確定方式）。</summary>
-    private static void OnClick(FrameworkElement element, Action action)
-    {
-        element.MouseLeftButtonDown += (_, e) =>
-        {
-            element.CaptureMouse();
-            e.Handled = true;
-        };
-        element.MouseLeftButtonUp += (_, e) =>
-        {
-            if (!element.IsMouseCaptured) return;
-            element.ReleaseMouseCapture();
-            var p = e.GetPosition(element);
-            if (p.X >= 0 && p.Y >= 0 && p.X <= element.ActualWidth && p.Y <= element.ActualHeight)
-                action();
-            e.Handled = true;
-        };
+            CompositionTarget.Rendering -= OnRendering;
+            _renderingHooked = false;
+        }
     }
 
     private void AnimateDisc(double target)
@@ -543,7 +927,7 @@ public partial class OrbitWindow : Window
         var anim = new DoubleAnimation
         {
             To = to,
-            Duration = new Duration(AnimTime),
+            Duration = new Duration(TimeSpan.FromMilliseconds(AnimMs)),
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
         };
         if (from.HasValue) anim.From = from.Value;
@@ -555,6 +939,75 @@ public partial class OrbitWindow : Window
     {
         ((IAnimatable)target).BeginAnimation(dp, null);
         target.SetValue(dp, value);
+    }
+
+    // =====================================================================
+    // ヘルパー
+    // =====================================================================
+
+    private static (double x, double y) Polar(double radius, double angleDeg)
+    {
+        var rad = angleDeg * Math.PI / 180.0;
+        return (Center + radius * Math.Sin(rad), Center - radius * Math.Cos(rad));
+    }
+
+    private static double Mod(double a, double m) => ((a % m) + m) % m;
+
+    private static int Mod(int a, int m) => ((a % m) + m) % m;
+
+    /// <summary>(-180, 180] に正規化。</summary>
+    private static double NormalizeSigned(double a)
+    {
+        a = Mod(a, 360);
+        return a > 180 ? a - 360 : a;
+    }
+
+    private static double AngleDistance(double a, double b) => Math.Abs(NormalizeSigned(a - b));
+
+    private static bool IsCardinal(double a) => Math.Abs(NormalizeSigned(Math.Round(a / 90) * 90 - a)) < 0.5;
+
+    private static Ellipse Ring(double radius)
+    {
+        var e = new Ellipse
+        {
+            Width = radius * 2,
+            Height = radius * 2,
+            Stroke = OrbitLine,
+            StrokeThickness = 1,
+            IsHitTestVisible = false,
+        };
+        Place(e, Center - radius, Center - radius);
+        return e;
+    }
+
+    private static Border CreateShell(double radius) => new()
+    {
+        Width = radius * 2,
+        Height = radius * 2,
+        CornerRadius = new CornerRadius(radius),
+        Background = NodeFill,
+        BorderBrush = NodeStroke,
+        BorderThickness = new Thickness(1),
+        Cursor = Cursors.Hand,
+    };
+
+    /// <summary>押した要素の上で離したときだけ実行する（クリック確定方式）。</summary>
+    private static void OnClick(FrameworkElement element, Action action)
+    {
+        element.MouseLeftButtonDown += (_, e) =>
+        {
+            element.CaptureMouse();
+            e.Handled = true;
+        };
+        element.MouseLeftButtonUp += (_, e) =>
+        {
+            if (!element.IsMouseCaptured) return;
+            element.ReleaseMouseCapture();
+            var p = e.GetPosition(element);
+            if (p.X >= 0 && p.Y >= 0 && p.X <= element.ActualWidth && p.Y <= element.ActualHeight)
+                action();
+            e.Handled = true;
+        };
     }
 
     private static void Place(UIElement element, double left, double top)
