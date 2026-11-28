@@ -45,7 +45,7 @@ public sealed class IconProvider
     public void Clear() => _cache.Clear();
 
     /// <summary>"notepad.exe" のような指定を System32 / Windows / PATH から探す。</summary>
-    private static string? ResolvePath(string target)
+    public static string? ResolvePath(string target)
     {
         if (string.IsNullOrWhiteSpace(target)) return null;
         var expanded = Environment.ExpandEnvironmentVariables(target.Trim());

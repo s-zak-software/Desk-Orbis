@@ -362,7 +362,7 @@ public partial class SettingsWindow : Window
                 Margin = new Thickness(2, 4, 0, 4),
             }, row, 0);
 
-            var glyphBox = CreateGlyphBox(cat?.Glyph ?? GlyphPresets.Default);
+            var glyphBox = GlyphPicker.Create(cat?.Glyph ?? GlyphPresets.Default);
             glyphBox.IsEnabled = cat != null;
             glyphBox.Margin = new Thickness(0, 4, 0, 4);
             glyphBox.SelectionChanged += (_, _) =>
@@ -398,32 +398,6 @@ public partial class SettingsWindow : Window
         Grid.SetRow(element, row);
         Grid.SetColumn(element, column);
         CategoryGrid.Children.Add(element);
-    }
-
-    private static ComboBox CreateGlyphBox(string glyph)
-    {
-        var box = new ComboBox { MaxDropDownHeight = 360 };
-        var presets = GlyphPresets.All.ToList();
-        if (presets.All(p => p.Glyph != glyph)) presets.Insert(0, new GlyphPreset(glyph, "（現在）"));
-
-        foreach (var p in presets)
-        {
-            box.Items.Add(new ComboBoxItem
-            {
-                Tag = p.Glyph,
-                Content = new StackPanel
-                {
-                    Orientation = Orientation.Horizontal,
-                    Children =
-                    {
-                        new TextBlock { Text = p.Glyph, FontFamily = IconFont, FontSize = 16, Width = 26, VerticalAlignment = VerticalAlignment.Center },
-                        new TextBlock { Text = p.Name, VerticalAlignment = VerticalAlignment.Center },
-                    },
-                },
-            });
-        }
-        box.SelectedItem = box.Items.Cast<ComboBoxItem>().First(i => (string)i.Tag == glyph);
-        return box;
     }
 
     private static Button IconButton(string glyph, string tooltip, Action onClick)

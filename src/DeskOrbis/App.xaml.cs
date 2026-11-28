@@ -41,7 +41,10 @@ public partial class App : Application
         _settings = load.Settings;
         _icons = new IconProvider();
 
-        _orbit = new OrbitWindow(() => _settings, _icons);
+        _orbit = new OrbitWindow(() => _settings, _icons,
+            applySettings: ApplySettings,
+            canEdit: () => _settingsWindow == null, // 設定画面と同時に編集すると上書きし合うため
+            openSettings: OpenSettings);
         _tray = new TrayIcon(ShowMenu, OpenSettings, OpenSettingsFile, ReloadSettings, ExitApp);
         _hotkey = new HotkeyManager();
         _hotkey.Pressed += ToggleMenu;

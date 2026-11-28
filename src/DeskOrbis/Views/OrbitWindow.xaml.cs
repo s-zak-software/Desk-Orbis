@@ -185,11 +185,27 @@ public partial class OrbitWindow : Window
     private CategoryNode? _hoverCandidate;
     private bool _hubHover;   // 実際にマウスを動かして中央ハブに乗せているか
     private bool _allowClose;
+    // 右クリックメニューや編集ダイアログの表示中は、非アクティブになっても閉じない。
+    // メニューの Closed 通知はダイアログ表示後に遅れて届くことがあるため、フラグを分けて管理する。
+    private bool _contextMenuOpen;
+    private int _dialogDepth;
+    private bool HoldOpen => _contextMenuOpen || _dialogDepth > 0;
 
-    public OrbitWindow(Func<AppSettings> getSettings, IconProvider icons)
+    private readonly Func<AppSettings, string?> _applySettings;
+    private readonly Func<bool> _canEdit;
+    private readonly Action _openSettings;
+
+    /// <param name="applySettings">編集結果を保存・反映する。エラー時はメッセージを返す。</param>
+    /// <param name="canEdit">メニューから編集してよいか（設定画面を開いている間は false）。</param>
+    /// <param name="openSettings">設定画面を開く。</param>
+    public OrbitWindow(Func<AppSettings> getSettings, IconProvider icons,
+        Func<AppSettings, string?> applySettings, Func<bool> canEdit, Action openSettings)
     {
         _getSettings = getSettings;
         _icons = icons;
+        _applySettings = applySettings;
+        _canEdit = canEdit;
+        _openSettings = openSettings;
         _innerTween = new Tween(v => { _innerRotation = v; LayoutInner(); LayoutOuter(); });
         _outerTween = new Tween(v => { _outerPos = v; LayoutOuter(); });
         _outerRing = Ring(OuterRadius);
@@ -199,7 +215,8 @@ public partial class OrbitWindow : Window
         Height = WindowSize;
         BuildChrome();
 
-        Deactivated += (_, _) => CloseMenu();
+        Deactivated += (_, _) => { if (!HoldOpen) CloseMenu(); };
+        PreviewMouseRightButtonUp += OnPreviewMouseRightButtonUp;
         PreviewKeyDown += OnPreviewKeyDown;
         PreviewMouseWheel += OnPreviewMouseWheel;
         PreviewMouseMove += OnPreviewMouseMove;
@@ -262,7 +279,7 @@ public partial class OrbitWindow : Window
 
     public void CloseMenu()
     {
-        if (!IsVisible) return;
+        if (!IsVisible || HoldOpen) return;
         CancelHover();
         HideMessage();
         ShowPointer();
@@ -898,6 +915,302 @@ public partial class OrbitWindow : Window
             if (dx * dx + dy * dy <= CategoryRadius * CategoryRadius) return node;
         }
         return null;
+    }
+
+    // =====================================================================
+    // 入力: 右クリック（その場で編集）
+    // =====================================================================
+
+    private void OnPreviewMouseRightButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        CancelHover();
+        var p = e.GetPosition(Root);
+
+        var item = ItemAt(p);
+        if (item != null)
+        {
+            var it = item.Item;
+            ShowContextMenu(
+                ("", "起動", () => RunItem(it), true),
+                ("", "編集...", () => EditItem(it), true),
+                ("", "対象の場所を開く", () => OpenLocation(it), it.Type != ItemType.Url),
+                null,
+                ("", "削除...", () => DeleteItem(it), true));
+            return;
+        }
+
+        var cat = CategoryAt(p);
+        if (cat != null)
+        {
+            var c = cat.Category;
+            ShowContextMenu(
+                ("", $"「{c.Name}」に項目を追加...", () => AddItem(c.Id), true),
+                ("", "カテゴリを編集...", () => EditCategory(c, cat.Slot), true),
+                null,
+                ("", "カテゴリを削除...", () => DeleteCategory(c), true));
+            return;
+        }
+
+        int? emptySlot = EmptySlotAt(p);
+        if (emptySlot != null)
+        {
+            int slot = emptySlot.Value;
+            ShowContextMenu(("", $"{CategoryEditDialog.DirectionNames[slot]}にカテゴリを追加...", () => EditCategory(null, slot), true));
+            return;
+        }
+
+        double dx = p.X - Center, dy = p.Y - Center;
+        double r = Math.Sqrt(dx * dx + dy * dy);
+        if (_selected != null && r > InnerRadius + CategoryRadius + 8 && r <= DiscRadiusFull)
+        {
+            var c = _selected.Category;
+            ShowContextMenu(
+                ("", $"「{c.Name}」に項目を追加...", () => AddItem(c.Id), true),
+                null,
+                ("", "設定を開く...", OpenSettingsFromMenu, true));
+            return;
+        }
+
+        ShowContextMenu(("", "設定を開く...", OpenSettingsFromMenu, true));
+    }
+
+    /// <summary>右クリックメニューを表示する。null は区切り線。</summary>
+    private void ShowContextMenu(params (string Glyph, string Header, Action Action, bool Enabled)?[] entries)
+    {
+        var menu = new ContextMenu
+        {
+            Style = (Style)FindResource("OrbitContextMenu"),
+            Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint,
+            PlacementTarget = this,
+        };
+        var itemStyle = (Style)FindResource("OrbitMenuItem");
+        var separatorStyle = (Style)FindResource("OrbitMenuSeparator");
+
+        foreach (var entry in entries)
+        {
+            if (entry == null)
+            {
+                menu.Items.Add(new Separator { Style = separatorStyle });
+                continue;
+            }
+            var (glyph, header, action, enabled) = entry.Value;
+            var mi = new MenuItem { Header = header, Tag = glyph, Style = itemStyle, IsEnabled = enabled };
+            // メニューが閉じてから実行する（ダイアログを開く処理があるため）
+            mi.Click += (_, _) => Dispatcher.BeginInvoke(action, DispatcherPriority.Background);
+            menu.Items.Add(mi);
+        }
+
+        _contextMenuOpen = true;
+        menu.Closed += (_, _) =>
+        {
+            _contextMenuOpen = false;
+            // メニュー表示中に他のアプリへ移っていたら閉じる。
+            // 選んだ操作（Background 優先度で実行）より後に判定する。ダイアログ表示中は HoldOpen で閉じない。
+            Dispatcher.BeginInvoke(() => { if (!HoldOpen && !IsActive) CloseMenu(); }, DispatcherPriority.ApplicationIdle);
+        };
+        menu.IsOpen = true;
+    }
+
+    private ItemNode? ItemAt(Point p)
+    {
+        foreach (var node in _items)
+        {
+            if (!node.Shell.IsHitTestVisible) continue;
+            double x = Canvas.GetLeft(node.Shell) + ItemRadius;
+            double y = Canvas.GetTop(node.Shell) + ItemRadius;
+            double dx = p.X - x, dy = p.Y - y;
+            if (dx * dx + dy * dy <= ItemRadius * ItemRadius * 1.3) return node;
+        }
+        return null;
+    }
+
+    private int? EmptySlotAt(Point p)
+    {
+        foreach (var (slot, _) in _emptySlots)
+        {
+            var (x, y) = Polar(InnerRadius, slot * SlotAngle + _innerRotation);
+            double dx = p.X - x, dy = p.Y - y;
+            if (dx * dx + dy * dy <= CategoryRadius * CategoryRadius) return slot;
+        }
+        return null;
+    }
+
+    /// <summary>ダイアログ表示中はメニューを閉じずに残す。</summary>
+    private T WithDialog<T>(Func<T> show)
+    {
+        _dialogDepth++;
+        try
+        {
+            return show();
+        }
+        finally
+        {
+            _dialogDepth--;
+            if (IsVisible)
+            {
+                Activate();
+                Focus();
+            }
+        }
+    }
+
+    private bool EnsureEditable()
+    {
+        if (_canEdit()) return true;
+        ShowMessage("設定画面を開いている間は、メニューからは編集できません。");
+        return false;
+    }
+
+    /// <summary>設定の複製を編集して保存し、表示を作り直す。</summary>
+    private void ApplyEdit(Action<AppSettings> mutate, string? showCategoryId)
+    {
+        var next = SettingsStore.Clone(_getSettings());
+        mutate(next);
+        var error = _applySettings(next);
+        if (error != null)
+        {
+            ShowMessage(error);
+            return;
+        }
+        RebuildAfterEdit(showCategoryId);
+    }
+
+    private void RebuildAfterEdit(string? categoryId)
+    {
+        var prev = _selected;
+        _selected = null;
+        BuildCategoryNodes(_getSettings());
+        ClearItems();
+
+        var node = categoryId == null ? null : _categories.FirstOrDefault(c => c.Category.Id == categoryId);
+        if (node != null)
+        {
+            SelectCategory(node);
+        }
+        else
+        {
+            if (prev != null) AnimateDisc(DiscRadiusHome / DiscRadiusFull);
+            _level = Level.Home;
+            RefreshFocus();
+        }
+    }
+
+    private List<Category> CurrentCategories() => _getSettings().Categories.OrderBy(c => c.Slot).ToList();
+
+    private void AddItem(string categoryId)
+    {
+        if (!EnsureEditable()) return;
+        var dlg = new ItemEditDialog(null, CurrentCategories(), categoryId) { Owner = this };
+        if (WithDialog(() => dlg.ShowDialog()) != true) return;
+
+        var item = dlg.Result;
+        item.Id = Guid.NewGuid().ToString("N");
+        ApplyEdit(s =>
+        {
+            item.Order = s.Items.Where(i => i.CategoryId == item.CategoryId).Select(i => i.Order + 1).DefaultIfEmpty(0).Max();
+            s.Items.Add(item);
+        }, item.CategoryId);
+    }
+
+    private void EditItem(LaunchItem item)
+    {
+        if (!EnsureEditable()) return;
+        var dlg = new ItemEditDialog(item, CurrentCategories(), item.CategoryId) { Owner = this };
+        if (WithDialog(() => dlg.ShowDialog()) != true) return;
+
+        var edited = dlg.Result;
+        ApplyEdit(s =>
+        {
+            int index = s.Items.FindIndex(i => i.Id == item.Id);
+            if (index < 0) return;
+            if (edited.CategoryId != item.CategoryId)
+                edited.Order = s.Items.Where(i => i.CategoryId == edited.CategoryId).Select(i => i.Order + 1).DefaultIfEmpty(0).Max();
+            s.Items[index] = edited;
+        }, edited.CategoryId);
+    }
+
+    private void DeleteItem(LaunchItem item)
+    {
+        if (!EnsureEditable()) return;
+        var answer = WithDialog(() => MessageBox.Show(this,
+            $"「{item.Name}」を削除しますか？\n（登録先のファイルやフォルダ自体は削除されません）",
+            "項目の削除", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No));
+        if (answer != MessageBoxResult.Yes) return;
+
+        ApplyEdit(s => s.Items.RemoveAll(i => i.Id == item.Id), item.CategoryId);
+    }
+
+    private void EditCategory(Category? existing, int slot)
+    {
+        if (!EnsureEditable()) return;
+        var dlg = new CategoryEditDialog(existing, slot) { Owner = this };
+        if (WithDialog(() => dlg.ShowDialog()) != true) return;
+
+        var id = existing?.Id ?? Guid.NewGuid().ToString("N");
+        ApplyEdit(s =>
+        {
+            var cat = s.Categories.FirstOrDefault(c => c.Id == id);
+            if (cat == null)
+            {
+                cat = new Category { Id = id, Slot = slot };
+                s.Categories.Add(cat);
+            }
+            cat.Name = dlg.CategoryName;
+            cat.Glyph = dlg.Glyph;
+        }, id);
+    }
+
+    private void DeleteCategory(Category category)
+    {
+        if (!EnsureEditable()) return;
+        int count = _getSettings().Items.Count(i => i.CategoryId == category.Id);
+        var message = count > 0
+            ? $"カテゴリ「{category.Name}」を削除しますか？\n登録されている項目 {count} 件も削除されます。\n（登録先のファイルやフォルダ自体は削除されません）"
+            : $"カテゴリ「{category.Name}」を削除しますか？";
+        var answer = WithDialog(() => MessageBox.Show(this, message, "カテゴリの削除",
+            MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No));
+        if (answer != MessageBoxResult.Yes) return;
+
+        ApplyEdit(s =>
+        {
+            s.Categories.RemoveAll(c => c.Id == category.Id);
+            s.Items.RemoveAll(i => i.CategoryId == category.Id);
+        }, null);
+    }
+
+    /// <summary>エクスプローラーで対象を選択した状態で開く。</summary>
+    private void OpenLocation(LaunchItem item)
+    {
+        var target = Environment.ExpandEnvironmentVariables(item.Target.Trim());
+        string? path = item.Type == ItemType.Folder
+            ? (System.IO.Directory.Exists(target) ? target.TrimEnd('\\') : null)
+            : IconProvider.ResolvePath(target);
+
+        if (path == null)
+        {
+            ShowMessage($"場所が見つかりません: {target}");
+            return;
+        }
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe")
+            {
+                Arguments = $"/select,\"{path}\"",
+                UseShellExecute = false,
+            })?.Dispose();
+            CloseMenu();
+        }
+        catch (Exception ex)
+        {
+            ShowMessage($"場所を開けませんでした: {ex.Message}");
+        }
+    }
+
+    private void OpenSettingsFromMenu()
+    {
+        CloseMenu();
+        _openSettings();
     }
 
     // =====================================================================
