@@ -162,6 +162,9 @@ public partial class OrbitWindow : Window
     private readonly Canvas _outerLayer = new();
     private readonly Canvas _outerItems = new();
     private readonly Ellipse _outerRing;
+    private readonly Ellipse _innerRing = Ring(InnerRadius);
+    private readonly SearchPanel _search = new();
+    private bool _searchActive;
     private readonly ScaleTransform _outerScale = new(1, 1, Center, Center);
     private readonly Ellipse _categoryFocusRing = FocusRing(CategoryRadius);
     private readonly Ellipse _itemFocusRing = FocusRing(ItemRadius);
@@ -222,6 +225,7 @@ public partial class OrbitWindow : Window
         PreviewKeyDown += OnPreviewKeyDown;
         PreviewMouseWheel += OnPreviewMouseWheel;
         PreviewMouseMove += OnPreviewMouseMove;
+        PreviewTextInput += OnPreviewTextInput;
         _messageTimer.Tick += (_, _) => HideMessage();
         _hoverTimer.Tick += (_, _) => CommitHover();
     }
@@ -236,6 +240,7 @@ public partial class OrbitWindow : Window
 
     public void Open()
     {
+        ResetSearch();
         CancelHover();
         HideMessage();
         _selected = null;
@@ -362,7 +367,7 @@ public partial class OrbitWindow : Window
         Place(_disc, Center - DiscRadiusFull, Center - DiscRadiusFull);
         Root.Children.Add(_disc);
 
-        Root.Children.Add(Ring(InnerRadius));
+        Root.Children.Add(_innerRing);
 
         _outerLayer.RenderTransform = _outerScale;
         _outerLayer.Children.Add(_outerRing);
@@ -411,7 +416,11 @@ public partial class OrbitWindow : Window
             _hubHover = false;
             UpdateHub();
         };
-        OnClick(_hub, () => { if (_selected != null) GoHome(); });
+        OnClick(_hub, () =>
+        {
+            if (_selected != null) GoHome();
+            else OpenSearch("");
+        });
         Place(_hub, Center - HubRadius, Center - HubRadius);
         Root.Children.Add(_hub);
 
@@ -428,6 +437,17 @@ public partial class OrbitWindow : Window
         _message.Child = _messageText;
         _message.Visibility = Visibility.Collapsed;
         Place(_message, Center - 190, 2);
+        // 検索パネル（円の中央。メッセージより下に重ねる）
+        _search.Visibility = Visibility.Collapsed;
+        _search.Initialize(_getSettings, item =>
+            IconProvider.IsNetworkPath(item.Target)
+                ? (_icons.TryGetCached(item, out var cached) ? cached : null) // ネットワーク上は待たせない
+                : _icons.Get(item));
+        _search.LaunchRequested += RunItem;
+        _search.CloseRequested += CloseSearch;
+        Place(_search, Center - 210, Center - 206);
+        Root.Children.Add(_search);
+
         Root.Children.Add(_message);
     }
 
@@ -786,6 +806,24 @@ public partial class OrbitWindow : Window
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
+        // 検索中のキー操作は検索パネルが扱う。検索欄にフォーカスが無いときも Esc で閉じられるようにする
+        if (_searchActive)
+        {
+            if (!_search.IsQueryFocused)
+            {
+                if (e.Key == Key.Escape)
+                {
+                    CloseSearch();
+                    e.Handled = true;
+                }
+                else
+                {
+                    _search.FocusQuery();
+                }
+            }
+            return;
+        }
+
         // Alt を押したままの場合は SystemKey に入る
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
         switch (key)
@@ -899,6 +937,7 @@ public partial class OrbitWindow : Window
 
     private void OnPreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
+        if (_searchActive) return; // 検索結果の一覧をスクロールさせる
         if (_selected == null || _items.Count <= 1) return;
         RotateOuter(e.Delta < 0 ? 1 : -1);
         e.Handled = true;
@@ -914,6 +953,7 @@ public partial class OrbitWindow : Window
         if (_lastMouse is Point last && Math.Abs(p.X - last.X) < 0.5 && Math.Abs(p.Y - last.Y) < 0.5) return;
         _lastMouse = p;
         ShowPointer();
+        if (_searchActive) return; // リングは隠れているのでホバー展開しない
 
         var rootPos = e.GetPosition(Root);
         double hx = rootPos.X - Center, hy = rootPos.Y - Center;
@@ -974,12 +1014,90 @@ public partial class OrbitWindow : Window
     }
 
     // =====================================================================
+    // 検索（F10）
+    // =====================================================================
+
+    /// <summary>メニュー上で文字を打つと検索を始める（最初の文字を引き継ぐ）。</summary>
+    private void OnPreviewTextInput(object sender, TextCompositionEventArgs e)
+    {
+        if (!IsVisible || string.IsNullOrEmpty(e.Text)) return;
+        char c = e.Text[0];
+        if (char.IsControl(c)) return;
+
+        if (_searchActive)
+        {
+            // 検索欄にフォーカスが移る前に打たれた文字は、検索欄へ引き継ぐ
+            if (!_search.IsQueryFocused)
+            {
+                e.Handled = true;
+                _search.AppendText(e.Text);
+            }
+            return;
+        }
+
+        if (char.IsWhiteSpace(c)) return;
+        e.Handled = true;
+        OpenSearch(e.Text);
+    }
+
+    private void OpenSearch(string initialText)
+    {
+        if (_searchActive) return;
+        CancelHover();
+        HideMessage();
+        _searchActive = true;
+
+        var prev = _selected;
+        _selected = null;
+        _level = Level.Home;
+        if (prev != null) ApplyCategoryStyle(prev);
+        ClearItems();
+
+        SetRingsVisible(false);
+        AnimateDisc(1.0);
+        _search.Visibility = Visibility.Visible;
+        if (AnimationEnabled) Animate(_search, OpacityProperty, 0, 1);
+        else SetNow(_search, OpacityProperty, 1);
+        _search.Start(initialText);
+    }
+
+    /// <summary>検索を閉じてホームに戻る。</summary>
+    private void CloseSearch()
+    {
+        if (!_searchActive) return;
+        ResetSearch();
+        AnimateDisc(DiscRadiusHome / DiscRadiusFull);
+        RefreshFocus();
+        Focus();
+        Keyboard.Focus(this);
+    }
+
+    /// <summary>アニメーションなしで検索を終える（メニューを開き直すときなど）。</summary>
+    private void ResetSearch()
+    {
+        if (!_searchActive) return;
+        _searchActive = false;
+        _search.Visibility = Visibility.Collapsed;
+        SetRingsVisible(true);
+    }
+
+    private void SetRingsVisible(bool visible)
+    {
+        var v = visible ? Visibility.Visible : Visibility.Collapsed;
+        _innerLayer.Visibility = v;
+        _innerRing.Visibility = v;
+        _hub.Visibility = v;
+        if (!visible) _categoryFocusRing.Visibility = Visibility.Collapsed;
+    }
+
+    // =====================================================================
     // 入力: 右クリック（その場で編集）
     // =====================================================================
 
     private void OnPreviewMouseRightButtonUp(object sender, MouseButtonEventArgs e)
     {
         e.Handled = true;
+        if (_searchActive) return;
         CancelHover();
         var p = e.GetPosition(Root);
 
@@ -1365,24 +1483,34 @@ public partial class OrbitWindow : Window
     }
 
     /// <summary>
-    /// 中央ハブ。通常は名前だけを表示し、カテゴリ選択中にマウスを乗せたときだけ「ホームへ」を示す。
+    /// 中央ハブ。通常は名前だけを表示し、マウスを乗せたときだけクリックでできること
+    /// （ホームでは「検索」、カテゴリ選択中は「ホームへ」）を示す。
     /// </summary>
     private void UpdateHub()
     {
+        _hub.Cursor = Cursors.Hand;
         if (_selected == null)
         {
+            if (_hubHover)
+            {
+                _hub.Background = HoverFill;
+                _hubGlyph.Text = ""; // 検索
+                _hubGlyph.Visibility = Visibility.Visible;
+                _hubTitle.Text = "検索";
+                _hubSub.Text = "";
+                return;
+            }
             _hubGlyph.Visibility = Visibility.Collapsed;
             _hubTitle.Text = "Desk-Orbis";
-            _hubSub.Text = "";
+            _hubSub.Text = "文字入力で検索";
             _hub.Background = NodeFill;
-            _hub.Cursor = null;
             return;
         }
 
-        _hub.Cursor = Cursors.Hand;
         if (_hubHover)
         {
             _hub.Background = HoverFill;
+            _hubGlyph.Text = ""; // ホーム
             _hubGlyph.Visibility = Visibility.Visible;
             _hubTitle.Text = "ホームへ";
             _hubSub.Text = "";

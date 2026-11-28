@@ -1,0 +1,54 @@
+<UserControl x:Class="DeskOrbis.Views.SearchPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Width="420"
+             FontFamily="Yu Gothic UI, Segoe UI">
+    <UserControl.Resources>
+        <!-- 結果の行（選択中はフォーカスと同じ青で強調） -->
+        <Style x:Key="ResultItem" TargetType="ListBoxItem">
+            <Setter Property="OverridesDefaultStyle" Value="True" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Bd" Background="Transparent" CornerRadius="8" Padding="10,6" Margin="0,1">
+                            <ContentPresenter />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#FF2F6FDB" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
+    <StackPanel>
+        <!-- 検索欄 -->
+        <Border Background="#FF252931" BorderBrush="#995AB0FF" BorderThickness="1.5" CornerRadius="10" Padding="12,0">
+            <Grid>
+                <TextBlock Text="&#xE721;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15"
+                           Foreground="#FF8C95A3" VerticalAlignment="Center" />
+                <TextBlock x:Name="Placeholder" Text="名前・パス・カテゴリで検索" Margin="30,0,0,0" FontSize="14"
+                           Foreground="#FF6B7380" VerticalAlignment="Center" IsHitTestVisible="False" />
+                <TextBox x:Name="QueryBox" Margin="26,0,0,0" Height="42" FontSize="15"
+                         Background="Transparent" BorderThickness="0" Foreground="#FFE6EAF0" CaretBrush="#FFE6EAF0"
+                         SelectionBrush="#FF2F6FDB" VerticalContentAlignment="Center"
+                         TextChanged="QueryBox_TextChanged" PreviewKeyDown="QueryBox_PreviewKeyDown" />
+            </Grid>
+        </Border>
+
+        <!-- 件数・案内 -->
+        <TextBlock x:Name="StatusText" Margin="6,8,6,0" FontSize="11" Foreground="#FF8C95A3" />
+
+        <!-- 結果（スクロールバーは出さず、選択に合わせて自動スクロール） -->
+        <ListBox x:Name="ResultList" Margin="0,4,0,0" MaxHeight="336"
+                 Background="Transparent" BorderThickness="0" Focusable="False"
+                 ItemContainerStyle="{StaticResource ResultItem}"
+                 ScrollViewer.VerticalScrollBarVisibility="Hidden"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" />
+    </StackPanel>
+</UserControl>
