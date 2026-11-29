@@ -91,6 +91,7 @@ public partial class SettingsWindow : Window
         HistoryCheck.IsChecked = work.HistoryEnabled;
         ShowRecentCheck.IsChecked = work.ShowRecent;
         SearchAppsCheck.IsChecked = work.SearchStartMenuApps;
+        BrowseFoldersCheck.IsChecked = work.BrowseFolders;
         UpdateHistoryUi();
         UpdateHistoryCount();
         BuildDiscColorPresets();
@@ -122,6 +123,7 @@ public partial class SettingsWindow : Window
         HistoryCheck.Click += (_, _) => { UpdateHistoryUi(); MarkDirty(); };
         ShowRecentCheck.Click += (_, _) => MarkDirty();
         SearchAppsCheck.Click += (_, _) => MarkDirty();
+        BrowseFoldersCheck.Click += (_, _) => MarkDirty();
         StarCheck.Click += (_, _) => MarkDirty();
         HoverCheck.Click += (_, _) => { UpdateHoverDelayUi(); MarkDirty(); };
         UpdateItemButtons();
@@ -985,6 +987,7 @@ public partial class SettingsWindow : Window
         next.HistoryEnabled = HistoryCheck.IsChecked == true;
         next.ShowRecent = ShowRecentCheck.IsChecked == true;
         next.SearchStartMenuApps = SearchAppsCheck.IsChecked == true;
+        next.BrowseFolders = BrowseFoldersCheck.IsChecked == true;
         next.DiscColor = AppearancePresets.Normalize(DiscColorBox.Text) ?? _work.DiscColor;
         next.DiscOpacity = (int)DiscOpacitySlider.Value;
         next.StarEffect = StarCheck.IsChecked == true;

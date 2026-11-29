@@ -155,6 +155,7 @@ public partial class OrbitWindow
         ItemNode? item = null;
         bool fromInner = false;
         if (node is CategoryNode c && _categories.Contains(c) && !InGroupMode) cat = c;
+        else if (node is ItemNode v && FolderBrowser.IsVirtual(v.Item)) return false; // フォルダの中身は登録項目ではない
         else if (node is ItemNode n && _items.Contains(n)) item = n;
         else if (node is ItemNode m && _innerNodes.Contains(m)) { item = m; fromInner = true; }
         else return false;
@@ -352,6 +353,8 @@ public partial class OrbitWindow
         double pos = inner ? _innerItemsPos : _outerPos;
         double radius = inner ? InnerRadius : OuterRadius;
         string? groupId = inner ? InnerContainerId : OuterContainerId;
+        if (FolderBrowser.IsFolderContainer(groupId))
+            return new DropTarget { Kind = DropKind.Invalid, Hint = "フォルダの中には置けません" };
         var catId = _selected!.Category.Id;
         int n = nodes.Count;
 
@@ -364,7 +367,7 @@ public partial class OrbitWindow
 
         double kp = NormalizeSigned(AngleOf(p) - anchor) / SlotAngle;
         // 9個以上のリングの継ぎ目（端と端の間）には、見えていない項目が並んでいる。ここに置くと見えない位置へ入るため置かせない
-        if (n > RingSlots && kp < RingWindow(n).KMin)
+        if (n > RingSlots && (kp < RingWindow(n).KMin - 0.5 || kp > RingWindow(n).KMax + 0.5))
             return new DropTarget { Kind = DropKind.Invalid, Hint = "ここには置けません（ホイールで回せます）" };
         var visible = nodes
             .Where(x => x != src && x.Shell.IsHitTestVisible)

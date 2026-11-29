@@ -105,6 +105,9 @@
                         <TextBlock Text="メニューの動作" FontWeight="SemiBold" FontSize="15" Margin="0,28,0,0" />
                         <CheckBox x:Name="AnimationCheck" Content="アニメーションを有効にする" Margin="0,8,0,0" />
                         <CheckBox x:Name="HoverCheck" Content="カテゴリにマウスを乗せたら展開する" Margin="0,8,0,0" />
+                        <CheckBox x:Name="BrowseFoldersCheck" Content="フォルダの項目にマウスを乗せたら、中身をリングに表示する" Margin="0,8,0,0" />
+                        <TextBlock TextWrapping="Wrap" Opacity="0.7" Margin="28,2,0,0"
+                                   Text="更新日時の新しい順に最大100件を表示します（それより多いときは「ほか N 件…」から エクスプローラーで開けます）。クリック・Enter では、これまでどおりエクスプローラーで開きます。" />
                         <StackPanel x:Name="HoverDelayPanel" Orientation="Horizontal" Margin="28,8,0,0">
                             <TextBlock Text="展開までの時間" VerticalAlignment="Center" />
                             <Slider x:Name="HoverDelaySlider" Minimum="0" Maximum="500" TickFrequency="10"

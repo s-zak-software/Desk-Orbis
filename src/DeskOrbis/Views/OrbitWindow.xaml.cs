@@ -116,6 +116,8 @@ public partial class OrbitWindow : Window
         public LaunchItem? Resolved { get; init; }
         public required string DisplayName { get; init; }
         public bool IsGroup => Item.Type == ItemType.Group;
+        /// <summary>中に入れるか（グループ、または中身をリングに並べるフォルダ）。マウスを乗せる・進むと中へ。</summary>
+        public bool CanEnter { get; init; }
         public required int Index { get; init; }
         public required Border Shell { get; init; }
         public required Grid LabelHost { get; init; }     // 位置決め用（固定幅）
@@ -208,6 +210,7 @@ public partial class OrbitWindow : Window
     private readonly Canvas _innerLayer = new();
     private readonly Canvas _outerLayer = new();
     private readonly Canvas _outerItems = new();
+    private readonly TextBlock _outerMore = new(); // 9個以上のときの切れ目の「…」
     private readonly Ellipse _outerRing;
     private readonly Ellipse _innerRing = Ring(InnerRadius);
     private readonly SearchPanel _search = new();
@@ -314,6 +317,7 @@ public partial class OrbitWindow : Window
 
     public void Open()
     {
+        FolderBrowser.ClearCache();
         // 直前に使っていたアプリの日本語入力の状態（画面中央の「A」「あ」が出ないよう引き継ぐ）
         var ime = IsOpen ? null : CaptureForegroundIme();
         CancelPendingHide();
@@ -533,6 +537,13 @@ public partial class OrbitWindow : Window
         _outerLayer.RenderTransform = _outerScale;
         _outerLayer.Children.Add(_outerRing);
         _outerLayer.Children.Add(_outerItems);
+        _outerMore.Text = "…";
+        _outerMore.FontSize = 22;
+        _outerMore.Foreground = TextDim;
+        _outerMore.IsHitTestVisible = false;
+        _outerMore.Visibility = Visibility.Collapsed;
+        _outerMore.ToolTip = null;
+        _outerLayer.Children.Add(_outerMore);
         Root.Children.Add(_outerLayer);
         Root.Children.Add(_innerLayer);
         _innerItemsLayer.Visibility = Visibility.Collapsed;
@@ -732,23 +743,63 @@ public partial class OrbitWindow : Window
     private bool InGroupMode => _innerSelected != null;
 
     /// <summary>外周に中身を出すか（内側で選んでいるのがグループ以外なら外周は空）。</summary>
-    private bool OuterHasContainer => !InGroupMode || _innerSelected!.Type == ItemType.Group;
+    private bool OuterHasContainer => !InGroupMode || IsContainerItem(_innerSelected);
 
     /// <summary>外周に並べるまとまりのグループ Id（カテゴリ直下なら null）。</summary>
-    private string? OuterContainerId => InGroupMode && _innerSelected!.Type == ItemType.Group ? _innerSelected.Id : null;
+    private string? OuterContainerId => InGroupMode && IsContainerItem(_innerSelected) ? ContainerIdOf(_innerSelected!) : null;
 
     /// <summary>内側のリングに並んでいるまとまりのグループ Id（カテゴリ直下なら null）。</summary>
-    private string? InnerContainerId => _innerPath.Count > 0 ? _innerPath[^1].Item.Id : null;
+    private string? InnerContainerId => _innerPath.Count > 0 ? ContainerIdOf(_innerPath[^1].Item) : null;
+
+    /// <summary>
+    /// 中に入れる項目か: グループ、または（設定でオンのとき）フォルダ（リンクは参照先で判断）。
+    /// 「ほか N 件…」は入れない（クリックでエクスプローラー）。
+    /// </summary>
+    private bool IsContainerItem(LaunchItem? item)
+    {
+        if (item == null) return false;
+        if (item.Type == ItemType.Group) return true;
+        var settings = _getSettings();
+        if (!settings.BrowseFolders || FolderBrowser.IsMore(item)) return false;
+        return ItemTree.Resolve(settings, item)?.Type == ItemType.Folder;
+    }
+
+    /// <summary>まとまりの Id: グループはその Id、フォルダは "fs:" + パス。</summary>
+    private string ContainerIdOf(LaunchItem item) =>
+        item.Type == ItemType.Group ? item.Id : FolderBrowser.ContainerId((ItemTree.Resolve(_getSettings(), item) ?? item).Target);
+
+    /// <summary>まとまりの中身（カテゴリ直下・グループは登録項目、フォルダは実際のフォルダの中身）。</summary>
+    private List<LaunchItem> ChildrenOf(Category cat, string? containerId)
+    {
+        if (FolderBrowser.IsFolderContainer(containerId))
+        {
+            var (items, error) = FolderBrowser.List(containerId![FolderBrowser.IdPrefix.Length..], cat.Id);
+            if (error != null) ShowMessage(error, isError: false);
+            return items;
+        }
+        return ItemTree.Children(_getSettings(), cat.Id, containerId, enabledOnly: true);
+    }
 
     /// <summary>編集で使う「今のまとまり」。</summary>
     private string? CurrentGroupId =>
         !InGroupMode ? null : _innerSelected!.Type == ItemType.Group ? _innerSelected.Id : InnerContainerId;
 
+    /// <summary>今、フォルダの中を表示しているか（項目の追加・リンク・ドラッグはできない）。</summary>
+    private bool InFolder =>
+        FolderBrowser.IsFolderContainer(OuterHasContainer ? OuterContainerId : null) || FolderBrowser.IsFolderContainer(InnerContainerId);
+
     private ItemNode? InnerSelectedNode =>
         _innerSelected == null ? null : _innerNodes.FirstOrDefault(n => n.Item.Id == _innerSelected.Id);
 
+    /// <summary>
+    /// カルーセルで見せる範囲（アンカーからの段数）。
+    /// 9個以上のときは、アンカーの真後ろの1か所を空けて切れ目にする（7か所に並べ、回すと切れ目で入れ替わる）。
+    /// ちょうど8個なら一周すべて、7個以下ならアンカーを中心に並べる。
+    /// </summary>
     private static (int KMin, int KMax) RingWindow(int n) =>
-        n >= RingSlots ? (-(RingSlots / 2 - 1), RingSlots / 2) : (-((n - 1) / 2), -((n - 1) / 2) + n - 1);
+        n > RingSlots ? (-(RingSlots / 2 - 1), RingSlots / 2 - 1)
+        : n == RingSlots ? (-(RingSlots / 2 - 1), RingSlots / 2)
+        : (-((n - 1) / 2), -((n - 1) / 2) + n - 1);
 
     /// <summary>カルーセルでの位置（アンカーからの段数）。</summary>
     private static double RingOffset(int index, double pos, int n)
@@ -757,6 +808,7 @@ public partial class OrbitWindow : Window
         return Mod(index - pos - lo, n) + lo;
     }
 
+    /// <summary>見せる範囲にあるか（範囲の外へ出る項目はフェードして消える）。0〜1。</summary>
     private static double RingOpacity(double k, int n)
     {
         if (n == RingSlots) return 1;
@@ -764,6 +816,13 @@ public partial class OrbitWindow : Window
         double outside = Math.Max(0, Math.Max(kMin - k, k - kMax));
         return Math.Clamp(1 - 2 * outside, 0, 1);
     }
+
+    /// <summary>
+    /// 9個以上のとき、アンカーから離れるほど薄くする（端の項目ほど薄く、回すと端で入れ替わるのが分かるように）。
+    /// アンカーとその両隣は 1、2段目 0.75、3段目（切れ目の手前）0.5。
+    /// </summary>
+    private static double RingEmphasis(double k, int n) =>
+        n > RingSlots ? 1 - 0.25 * Math.Clamp(Math.Abs(k) - 1, 0, 2) : 1;
 
     /// <summary>外周の中心の向き（カテゴリ表示中はカテゴリの向き、階層表示中は内側で選んだ項目の向き）。</summary>
     private double OuterAnchor =>
@@ -789,9 +848,7 @@ public partial class OrbitWindow : Window
         _items.Clear();
 
         var settings = _getSettings();
-        var list = OuterHasContainer
-            ? ItemTree.Children(settings, cat.Id, OuterContainerId, enabledOnly: true)
-            : new List<LaunchItem>();
+        var list = OuterHasContainer ? ChildrenOf(cat, OuterContainerId) : new List<LaunchItem>();
 
         foreach (var item in list)
         {
@@ -811,9 +868,10 @@ public partial class OrbitWindow : Window
             {
                 var target = resolved!;
                 name = target.Name;
-                // ネットワーク上のパスは存在確認で待たされることがあるため、まずグリフを出して裏でアイコンを取得する
+                // ネットワーク上のパスは存在確認で待たされることがあるため、まずグリフを出して裏でアイコンを取得する。
+                // フォルダの中身（数が多い）も同じく裏で取得する
                 ImageSource? icon;
-                if (IconProvider.IsNetworkPath(target.Target) && !_icons.TryGetCached(target, out icon))
+                if ((IconProvider.IsNetworkPath(target.Target) || FolderBrowser.IsVirtual(target)) && !_icons.TryGetCached(target, out icon))
                 {
                     icon = null;
                     _ = LoadIconLaterAsync(shell, target);
@@ -830,7 +888,7 @@ public partial class OrbitWindow : Window
 
             var label = new TextBlock
             {
-                Text = isGroup ? name + " ›" : name,
+                Text = isGroup || IsContainerItem(item) ? name + " ›" : name,
                 FontSize = 11,
                 Foreground = TextMain,
                 MaxWidth = 104,
@@ -847,12 +905,12 @@ public partial class OrbitWindow : Window
 
             var node = new ItemNode
             {
-                Item = item, Resolved = resolved, DisplayName = name, Index = _items.Count, Shell = shell,
+                Item = item, Resolved = resolved, DisplayName = name, Index = _items.Count, Shell = shell, CanEnter = IsContainerItem(item),
                 LabelHost = labelHost, LabelPill = pill, Label = label,
                 BaseStroke = isGroup ? GroupStroke : ParseColor(resolved!.Color) ?? NodeStroke,
             };
-            shell.MouseEnter += (_, _) => ApplyItemStyle(node);
-            shell.MouseLeave += (_, _) => ApplyItemStyle(node);
+            shell.MouseEnter += (_, _) => { ApplyItemStyle(node); if (_items.Count > RingSlots) LayoutOuter(); };
+            shell.MouseLeave += (_, _) => { ApplyItemStyle(node); if (_items.Count > RingSlots) LayoutOuter(); };
             OnClickOrDrag(shell, () => ActivateNode(node), node);
             ApplyItemStyle(node);
 
@@ -866,6 +924,10 @@ public partial class OrbitWindow : Window
         _outerRing.Visibility = OuterHasContainer ? Visibility.Visible : Visibility.Collapsed;
         LayoutOuter();
     }
+
+    /// <summary>軌跡バーのアイコン: グループはそのアイコン、フォルダはフォルダのアイコン。</summary>
+    private static string TrailGlyph(LaunchItem item) =>
+        item.Type == ItemType.Group ? (string.IsNullOrEmpty(item.Icon) ? ItemTree.GroupGlyph : item.Icon!) : "";
 
     private static TextBlock GroupGlyphElement(string? glyph) => new()
     {
@@ -1008,7 +1070,7 @@ public partial class OrbitWindow : Window
         _innerItemsLayer.Children.Clear();
         _innerNodes.Clear();
         var settings = _getSettings();
-        foreach (var item in ItemTree.Children(settings, cat.Id, containerId, enabledOnly: true))
+        foreach (var item in ChildrenOf(cat, containerId))
         {
             bool isGroup = item.Type == ItemType.Group;
             var resolved = isGroup ? null : ItemTree.Resolve(settings, item);
@@ -1024,7 +1086,7 @@ public partial class OrbitWindow : Window
             }
             else
             {
-                ImageSource? icon = IconProvider.IsNetworkPath(resolved!.Target)
+                ImageSource? icon = IconProvider.IsNetworkPath(resolved!.Target) || FolderBrowser.IsVirtual(resolved)
                     ? (_icons.TryGetCached(resolved, out var cached) ? cached : null)
                     : _icons.Get(resolved);
                 if (icon != null)
@@ -1056,7 +1118,7 @@ public partial class OrbitWindow : Window
 
             var node = new ItemNode
             {
-                Item = item, Resolved = resolved, DisplayName = name, Index = _innerNodes.Count, Shell = shell,
+                Item = item, Resolved = resolved, DisplayName = name, Index = _innerNodes.Count, Shell = shell, CanEnter = IsContainerItem(item),
                 LabelHost = new Grid(), LabelPill = new Border(), Label = label,
                 BaseStroke = isGroup ? GroupStroke : NodeStroke,
             };
@@ -1084,11 +1146,13 @@ public partial class OrbitWindow : Window
         foreach (var node in _innerNodes)
         {
             double k = RingOffset(node.Index, _innerItemsPos, n);
-            node.BaseOpacity = RingOpacity(k, n) * fade;
+            double presence = RingOpacity(k, n) * fade;
+            bool emphasized = node.Item.Id == _innerSelected!.Id || node.Shell.IsMouseOver;
+            node.BaseOpacity = emphasized ? presence : presence * RingEmphasis(k, n);
             var (x, y) = Polar(radius, _groupAnchor + k * SlotAngle);
             Place(node.Shell, x - CategoryRadius, y - CategoryRadius);
             node.Shell.Opacity = node.BaseOpacity * node.Dim;
-            node.Shell.IsHitTestVisible = node.BaseOpacity > 0.5;
+            node.Shell.IsHitTestVisible = presence > 0.5;
             if (node.Item.Id == _innerSelected!.Id) PlaceCentered(_categoryFocusRing, x, y);
         }
         UpdateSpoke();
@@ -1125,7 +1189,7 @@ public partial class OrbitWindow : Window
     /// </summary>
     private void EnterGroup(ItemNode groupNode, bool keyboard)
     {
-        if (_selected == null || !groupNode.IsGroup) return;
+        if (_selected == null || !groupNode.CanEnter) return;
         CancelHover();
         EndTransition();
         double angle = OuterNodeAngle(groupNode);
@@ -1316,7 +1380,7 @@ public partial class OrbitWindow : Window
                 _level = Level.Item;
                 RefreshFocus();
             }
-            else if (_level == Level.Item && FocusedNode is { IsGroup: true } group)
+            else if (_level == Level.Item && FocusedNode is { CanEnter: true } group)
             {
                 EnterGroup(group, keyboard: true);
             }
@@ -1360,7 +1424,7 @@ public partial class OrbitWindow : Window
     private void HoverInGroup(Point p, AppSettings settings)
     {
         var node = InnerItemAt(p);
-        if (node == null || !node.IsGroup || node.Item.Id == _innerSelected?.Id)
+        if (node == null || !node.CanEnter || node.Item.Id == _innerSelected?.Id)
         {
             CancelHover();
             return;
@@ -1397,6 +1461,7 @@ public partial class OrbitWindow : Window
 
     private void ClearItems()
     {
+        _outerMore.Visibility = Visibility.Collapsed;
         _outerItems.Children.Clear();
         _items.Clear();
         _outerRing.Visibility = Visibility.Collapsed;
@@ -1434,16 +1499,13 @@ public partial class OrbitWindow : Window
         if (_selected == null || n == 0) return;
 
         double anchor = OuterAnchor;
-        int kMin = n >= RingSlots ? -(RingSlots / 2 - 1) : -((n - 1) / 2);
-        int kMax = n >= RingSlots ? RingSlots / 2 : kMin + n - 1;
-        double lo = kMin - 0.5;
         int focused = FocusedIndex;
 
         foreach (var node in _items)
         {
-            double k = Mod(node.Index - _outerPos - lo, n) + lo;
-            double outside = Math.Max(0, Math.Max(kMin - k, k - kMax));
-            double opacity = n == RingSlots ? 1 : Math.Clamp(1 - 2 * outside, 0, 1);
+            double k = RingOffset(node.Index, _outerPos, n);
+            double presence = RingOpacity(k, n);
+            double opacity = presence * RingEmphasis(k, n);
 
             // 深く入るとき: グループの位置から扇形に広がる。戻るとき: 内側の半径から外周へ移る
             double radius = _transition == Transition.Back ? Lerp(InnerRadius, OuterRadius, _transProgress) : OuterRadius;
@@ -1453,18 +1515,31 @@ public partial class OrbitWindow : Window
                 x = Lerp(_spawnOrigin.X, x, _transProgress);
                 y = Lerp(_spawnOrigin.Y, y, _transProgress);
                 opacity *= _transProgress;
+                presence *= _transProgress;
             }
             Place(node.Shell, x - ItemRadius, y - ItemRadius);
             Place(node.LabelHost, x - 60, y + ItemRadius * FocusScale + 4);
-            node.Shell.Opacity = opacity;
-            node.LabelHost.Opacity = opacity;
-            node.Shell.IsHitTestVisible = opacity > 0.5;
+            // 操作対象（キーボードのフォーカス）とマウスを乗せた項目は、端でも薄くしない
+            bool emphasized = node.Index == focused && _level == Level.Item || node.Shell.IsMouseOver;
+            node.Shell.Opacity = emphasized ? presence : opacity;
+            node.LabelHost.Opacity = emphasized ? presence : opacity;
+            node.Shell.IsHitTestVisible = presence > 0.5; // 薄くした端の項目もクリックできる
 
             if (node.Index == focused)
             {
                 PlaceCentered(_itemFocusRing, x, y);
-                _itemFocusRing.Opacity = opacity;
+                _itemFocusRing.Opacity = presence;
             }
+        }
+
+        // 9個以上: 切れ目（アンカーの真後ろ）に「…」を出して、続きがあることを示す
+        bool more = n > RingSlots && _transition == Transition.None;
+        _outerMore.Visibility = more ? Visibility.Visible : Visibility.Collapsed;
+        if (more)
+        {
+            var (mx, my) = Polar(OuterRadius, anchor + (RingWindow(n).KMax + 1) * SlotAngle);
+            _outerMore.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            Place(_outerMore, mx - _outerMore.DesiredSize.Width / 2, my - _outerMore.DesiredSize.Height / 2);
         }
         UpdateSpoke();
     }
@@ -1585,7 +1660,7 @@ public partial class OrbitWindow : Window
             slow.Stop();
             if (_getSettings().HistoryEnabled)
                 foreach (var (item, result) in results)
-                    if (result.Success) _history.Record(item.Id);
+                    if (result.Success && !FolderBrowser.IsVirtual(item)) _history.Record(item.Id);
             if (generation != _openGeneration) return; // メニューを開き直していたら、そちらには触れない
 
             var failed = results.Where(r => !r.Result.Success).ToList();
@@ -1825,7 +1900,7 @@ public partial class OrbitWindow : Window
                 _level = Level.Item;
                 RefreshFocus();
             }
-            else if (_level == Level.Item && FocusedNode is { IsGroup: true } group)
+            else if (_level == Level.Item && FocusedNode is { CanEnter: true } group)
             {
                 EnterGroup(group, keyboard: true);
             }
@@ -2009,7 +2084,7 @@ public partial class OrbitWindow : Window
     private bool HoverOuterGroup(Point p, AppSettings settings)
     {
         var node = ItemAt(p);
-        if (node == null || !node.IsGroup)
+        if (node == null || !node.CanEnter)
         {
             if (_hoverOuter != null) CancelHover(); // グループから離れたら取り消す
             return false;
@@ -2206,6 +2281,14 @@ public partial class OrbitWindow : Window
         if (node != null)
         {
             var it = node.Item;
+            if (FolderBrowser.IsVirtual(it))
+            {
+                // フォルダの中身は登録項目ではないので、編集・削除・リンクはできない
+                ShowContextMenu(
+                    ("\uE768", it.Type == ItemType.Folder ? "エクスプローラーで開く" : "開く", () => RunItem(it, node.Shell), true),
+                    ("\uE838", "対象の場所を開く", () => OpenLocation(it), !FolderBrowser.IsMore(it)));
+                return;
+            }
             if (node.IsGroup)
             {
                 ShowContextMenu(
@@ -2255,6 +2338,11 @@ public partial class OrbitWindow : Window
 
         double dx = p.X - Center, dy = p.Y - Center;
         double r = Math.Sqrt(dx * dx + dy * dy);
+        if (_selected != null && r > InnerRadius + CategoryRadius + 8 && r <= DiscRadiusFull && InFolder)
+        {
+            ShowContextMenu(("\uE713", "設定を開く...", OpenSettingsFromMenu, true));
+            return;
+        }
         if (_selected != null && r > InnerRadius + CategoryRadius + 8 && r <= DiscRadiusFull)
         {
             var c = _selected.Category;
@@ -3103,12 +3191,12 @@ public partial class OrbitWindow : Window
         {
             int depth = i + 1;
             var g = _innerPath[i].Item;
-            entries.Add((string.IsNullOrEmpty(g.Icon) ? ItemTree.GroupGlyph : g.Icon!, g.Name, () => JumpToDepth(depth)));
+            entries.Add((TrailGlyph(g), g.Name, () => JumpToDepth(depth)));
         }
-        if (InGroupMode && _innerSelected!.Type == ItemType.Group)
+        if (InGroupMode && IsContainerItem(_innerSelected))
         {
             int depth = _innerPath.Count + 1;
-            entries.Add((string.IsNullOrEmpty(_innerSelected.Icon) ? ItemTree.GroupGlyph : _innerSelected.Icon!, _innerSelected.Name, () => JumpToDepth(depth)));
+            entries.Add((TrailGlyph(_innerSelected!), _innerSelected!.Name, () => JumpToDepth(depth)));
         }
         if (entries.Count > 4)
             entries = new[] { entries[0], ("", "…", (Action?)null) }.Concat(entries.Skip(entries.Count - 2)).ToList();

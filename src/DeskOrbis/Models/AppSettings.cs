@@ -32,6 +32,9 @@ public sealed class AppSettings
     /// <summary>検索で、スタートメニューの「すべてのアプリ」（登録していないアプリ）も探す。</summary>
     public bool SearchStartMenuApps { get; set; } = true;
 
+    /// <summary>フォルダの項目にマウスを乗せる（または進む）と、中身をリングに並べる（新しい順に上限件数まで）。</summary>
+    public bool BrowseFolders { get; set; } = true;
+
     /// <summary>円（背景）の色 "#RRGGBB"。</summary>
     public string DiscColor { get; set; } = AppearancePresets.DefaultDiscColor;
 
