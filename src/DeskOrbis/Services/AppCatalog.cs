@@ -105,7 +105,11 @@ public sealed class AppCatalog
         return list.OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
     }
 
-    private static readonly string[] NoiseWords = { "アンインストール", "uninstall", "Uninstaller" };
+    private static readonly string[] NoiseWords =
+    {
+        "アンインストール", "uninstall", "Uninstaller", "deinstallieren", "Deinstallation", "désinstaller", "désinstallation",
+        "desinstalar", "desinstalación", "desinstalação", "gỡ cài đặt", "卸载", "解除安裝", "解除安装", "제거",
+    };
     private static readonly string[] DocumentExtensions = { ".url", ".txt", ".chm", ".pdf", ".htm", ".html", ".rtf", ".ico", ".log", ".ini" };
 
     /// <summary>アプリではない項目（アンインストール・説明書・Web へのリンクなど）。</summary>

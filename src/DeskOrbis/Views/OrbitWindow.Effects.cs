@@ -118,7 +118,8 @@ public partial class OrbitWindow
         {
             if (moved.Shell.Parent is Panel current) current.Children.Remove(moved.Shell);
             // 起動を待つ間にリングが作り直されていたら（別のカテゴリを開いたなど）、古い項目は戻さない
-            bool stillShown = _items.Any(n => n.Shell == moved.Shell) || _innerNodes.Any(n => n.Shell == moved.Shell);
+            bool stillShown = _items.Any(n => n.Shell == moved.Shell) || _innerNodes.Any(n => n.Shell == moved.Shell)
+                              || _homeNodes.Any(n => n.Shell == moved.Shell);
             if (restore && stillShown && !moved.Parent.Children.Contains(moved.Shell))
             {
                 moved.Parent.Children.Insert(Math.Min(moved.Index, moved.Parent.Children.Count), moved.Shell);

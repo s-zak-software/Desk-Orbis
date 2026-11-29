@@ -50,6 +50,10 @@ public sealed class RunningApps
     public IntPtr WindowOf(LaunchItem item)
     {
         if (item.Type != ItemType.App || _windows.Count == 0) return IntPtr.Zero;
+        // 引数付き（開くファイル・フォルダ・プロファイルなどの指定）、管理者として実行、エクスプローラーは、
+        // 既にあるウィンドウとは別のものを開くことが多いので、切り替えずに起動する
+        if (!string.IsNullOrWhiteSpace(item.Arguments) || item.RunAsAdmin) return IntPtr.Zero;
+        if (string.Equals(System.IO.Path.GetFileName(item.Target ?? ""), "explorer.exe", StringComparison.OrdinalIgnoreCase)) return IntPtr.Zero;
         if (!_paths.TryGetValue(item.Target ?? "", out var path))
         {
             path = ExecutablePath(item.Target ?? "");

@@ -69,7 +69,6 @@ internal static class NativeMethods
     {
         if (GetForegroundWindow() == hwnd) return true;
         const uint KEYUP = 0x0002;
-        bool userAlt = IsKeyDown(VK_MENU);
         keybd_event(VK_MENU, 0, 0, UIntPtr.Zero);
         try
         {
@@ -77,13 +76,32 @@ internal static class NativeMethods
         }
         finally
         {
-            if (!userAlt)
-            {
-                SendMenuMaskKey();
-                keybd_event(VK_MENU, 0, KEYUP, UIntPtr.Zero);
-            }
+            // 押した Alt は必ず離す（押しっぱなしにすると、以後の入力が Alt 付きになる）。
+            // ユーザーがまだ Alt を押していても、離した扱いになるだけで害はない
+            SendMenuMaskKey();
+            keybd_event(VK_MENU, 0, KEYUP, UIntPtr.Zero);
         }
         return GetForegroundWindow() == hwnd;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetClassName(IntPtr hWnd, System.Text.StringBuilder className, int maxCount);
+
+    /// <summary>
+    /// 定型文の貼り付け先にしてよいウィンドウか。Desk-Orbis 自身の画面（案内・設定など）、タスクバー、デスクトップは除く
+    /// （通知領域やタスクバーのアイコンからメニューを開いたとき、直前の前面がそれらになるため）。
+    /// </summary>
+    public static bool IsPasteTarget(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero || !IsWindow(hwnd)) return false;
+        GetWindowThreadProcessId(hwnd, out var pid);
+        if (pid == (uint)Environment.ProcessId) return false;
+        var cls = new System.Text.StringBuilder(64);
+        GetClassName(hwnd, cls, cls.Capacity);
+        return cls.ToString() is not ("Shell_TrayWnd" or "Shell_SecondaryTrayWnd" or "Progman" or "WorkerW" or "NotifyIconOverflowWindow" or "TopLevelWindowForOverflowXamlIsland");
     }
 
     /// <summary>前面のアプリに Ctrl+V（貼り付け）を送る。</summary>

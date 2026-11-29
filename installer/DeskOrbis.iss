@@ -57,8 +57,9 @@ OutputBaseFilename=Desk-Orbis-{#AppVersion}-setup
 
 [Languages]
 ; Name はアプリの言語のコード（Localization\L.cs の L.All。ハイフン・大文字小文字は区別しない）と対応させる
-Name: "ja"; MessagesFile: "compiler:Languages\Japanese.isl"
+; 先頭の言語は、Windows の表示言語が一覧に無いときの既定になるので英語にする
 Name: "en"; MessagesFile: "compiler:Default.isl"
+Name: "ja"; MessagesFile: "compiler:Languages\Japanese.isl"
 Name: "zhhans"; MessagesFile: "Languages\ChineseSimplified.isl"
 Name: "zhhant"; MessagesFile: "Languages\ChineseTraditional.isl"
 Name: "ko"; MessagesFile: "compiler:Languages\Korean.isl"

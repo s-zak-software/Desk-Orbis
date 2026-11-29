@@ -33,13 +33,24 @@ public partial class App : Application
         // 言語はいちばん最初に決める（以降に作る文言・画面はすべてこの言語）
         L.Init(SettingsStore.PeekLanguage());
 
-        _singleInstance = new Mutex(true, @"Local\DeskOrbis.SingleInstance", out var createdNew);
+        bool createdNew;
+        try
+        {
+            _singleInstance = new Mutex(true, @"Local\DeskOrbis.SingleInstance", out createdNew);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // 管理者として動いている Desk-Orbis がある（権限の違う Mutex は開けない）: 起動中とみなす
+            SignalRunningInstance(e.Args);
+            Shutdown();
+            return;
+        }
         // 言語の切り替えで再起動したとき: 前のアプリが終わるのを待ってから引き継ぐ
         if (!createdNew && Array.Exists(e.Args, a => a.Equals(RestartArgument, StringComparison.OrdinalIgnoreCase)))
         {
             try
             {
-                createdNew = _singleInstance.WaitOne(TimeSpan.FromSeconds(15));
+                createdNew = _singleInstance.WaitOne(TimeSpan.FromSeconds(60));
             }
             catch (AbandonedMutexException)
             {
@@ -73,6 +84,7 @@ public partial class App : Application
         _store = new SettingsStore();
         var load = _store.Load();
         _settings = load.Settings;
+        if (L.Resolve(_settings.Language) != L.Current) L.Init(_settings.Language);
         _store.DailyBackup();
         Palette.Apply(_settings);
         UiSounds.Prepare(_settings);
@@ -105,7 +117,8 @@ public partial class App : Application
 
         // 自動起動のときは静かに常駐する（問題があるときだけ通知）
         bool quiet = Array.Exists(e.Args, a => a.Equals(AutoStart.Argument, StringComparison.OrdinalIgnoreCase));
-        if (load.Warning != null) _tray.ShowBalloon(load.Warning, warning: true);
+        if (load.Warning != null)
+            _tray.ShowBalloon(load.Warning + (hotkeyMessage.warning ? "\n\n" + hotkeyMessage.text : ""), warning: true);
         else if (hotkeyMessage.warning || !quiet) _tray.ShowBalloon(hotkeyMessage.text, hotkeyMessage.warning);
 
         // DeskOrbis.exe --settings で起動直後に設定画面を開く
@@ -126,6 +139,7 @@ public partial class App : Application
 
         // 常駐アプリなので、起動後の想定外の例外では落とさない（起動途中の例外は OnStartup で扱う）
         DispatcherUnhandledException += OnUnhandledException;
+        AppDomain.CurrentDomain.UnhandledException += (_, args) => { if (args.ExceptionObject is Exception ex) LogError(ex); };
     }
 
     private GuideWindow? _guide;
@@ -139,6 +153,7 @@ public partial class App : Application
             return;
         }
         var hotkey = HotkeyGesture.TryParse(_settings.Hotkey, out var g) ? g.Text : _settings.Hotkey;
+        Palette.Apply(_settings);
         _guide = new GuideWindow(hotkey, ShowMenu, OpenSettings);
         _guide.Closed += (_, _) => _guide = null;
         _guide.Show();
@@ -242,6 +257,7 @@ public partial class App : Application
         }
 
         _orbit?.CloseMenu();
+        Palette.Apply(_settings);
         _settingsWindow = new SettingsWindow(
             SettingsStore.Clone(_settings),
             _store.FilePath,
@@ -296,6 +312,12 @@ public partial class App : Application
         if (L.Current != L.English) question += "\n\nDesk-Orbis needs to restart to change the language. Restart now?";
         if (MessageBox.Show(question, "Desk-Orbis", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.Yes,
                 MessageBoxOptions.DefaultDesktopOnly) != MessageBoxResult.Yes) return;
+        // 先に終われるかを確かめる（設定画面の未保存の確認で「いいえ」なら、再起動しない）
+        if (_settingsWindow != null)
+        {
+            _settingsWindow.Close();
+            if (_settingsWindow != null) return;
+        }
         try
         {
             Process.Start(new ProcessStartInfo(Environment.ProcessPath!) { ArgumentList = { RestartArgument, "--settings" }, UseShellExecute = false })?.Dispose();
@@ -308,9 +330,14 @@ public partial class App : Application
         ExitApp();
     }
 
+    /// <summary>言語の再起動の確認を出すか。保存する前の設定の言語と比べる（断ったあと、関係のない保存で何度も出ないように）。</summary>
+    private static bool LanguageChanged(AppSettings before, AppSettings after) =>
+        L.Resolve(after.Language) != L.Resolve(before.Language) && L.Resolve(after.Language) != L.Current;
+
     private string? ApplySettings(AppSettings next)
     {
-        bool languageChanged = L.Resolve(next.Language) != L.Current;
+        if (_settings.GuideShown) next.GuideShown = true;
+        bool languageChanged = LanguageChanged(_settings, next);
         bool hotkeyChanged = !string.Equals(next.Hotkey, _settings.Hotkey, StringComparison.OrdinalIgnoreCase);
         if (!HotkeyGesture.TryParse(next.Hotkey, out var gesture))
         {
@@ -420,9 +447,12 @@ public partial class App : Application
     // =====================================================================
 
     /// <summary>項目セットを変えてよいか。設定画面・メニューで編集中は、編集内容と上書きし合うため変えない。</summary>
+    /// <summary>項目セットの操作（確認・名前の入力の画面を出している間）の途中か。通知領域から重ねて操作できないように。</summary>
+    private bool _itemSetBusy;
+
     private bool CanChangeItemSet()
     {
-        if (_exiting) return false;
+        if (_exiting || _itemSetBusy) return false;
         if (_settingsWindow != null)
         {
             _tray?.ShowBalloon(L.T("設定画面を閉じてから、項目セットを変えてください（設定画面の編集内容と上書きし合わないように）。"), warning: true);
@@ -457,8 +487,12 @@ public partial class App : Application
         var (names, _) = ItemSets.List(_settings);
         string suggestion = L.T("セット");
         for (int n = names.Count + 1; names.Contains(suggestion); n++) suggestion = L.F("セット{0}", n);
+        Palette.Apply(_settings);
         var dialog = new ItemSetDialog(create: true, _settings.ActiveItemSet, suggestion, name => ItemSets.ValidateName(_settings, name));
-        if (dialog.ShowDialog() != true || !CanChangeItemSet()) return;
+        _itemSetBusy = true;
+        bool ok;
+        try { ok = dialog.ShowDialog() == true; } finally { _itemSetBusy = false; }
+        if (!ok || !CanChangeItemSet()) return;
         var next = ItemSets.Create(_settings, dialog.SetName, dialog.NewContent);
         ApplyItemSet(next, L.F("項目セット「{0}」を作って切り替えました。項目はメニューの右クリックや設定画面から追加できます。", next.ActiveItemSet));
     }
@@ -467,8 +501,12 @@ public partial class App : Application
     {
         if (!CanChangeItemSet()) return;
         var current = _settings.ActiveItemSet;
+        Palette.Apply(_settings);
         var dialog = new ItemSetDialog(create: false, current, current, name => ItemSets.ValidateName(_settings, name, exceptCurrent: current));
-        if (dialog.ShowDialog() != true || dialog.SetName == current || !CanChangeItemSet()) return;
+        _itemSetBusy = true;
+        bool ok;
+        try { ok = dialog.ShowDialog() == true; } finally { _itemSetBusy = false; }
+        if (!ok || dialog.SetName == current || !CanChangeItemSet() || _settings.ActiveItemSet != current) return;
         var next = ItemSets.RenameActive(_settings, dialog.SetName);
         ApplyItemSet(next, L.F("項目セットの名前を「{0}」に変えました。", next.ActiveItemSet));
     }
@@ -478,10 +516,16 @@ public partial class App : Application
         if (!CanChangeItemSet() || _settings.OtherItemSets.Count == 0) return;
         var name = _settings.ActiveItemSet;
         int items = _settings.Items.Count(i => i.Type is not (ItemType.Group or ItemType.Link));
-        var answer = MessageBox.Show(
-            L.F("項目セット「{0}」を削除しますか？\nこのセットのカテゴリ {1} 個・項目 {2} 個も削除されます（ほかのセットは残ります）。\n\n削除する前の設定は自動でバックアップします。", name, _settings.Categories.Count, items),
-            L.T("項目セットの削除"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No, MessageBoxOptions.DefaultDesktopOnly);
-        if (answer != MessageBoxResult.Yes || !CanChangeItemSet()) return;
+        _itemSetBusy = true;
+        MessageBoxResult answer;
+        try
+        {
+            answer = MessageBox.Show(
+                L.F("項目セット「{0}」を削除しますか？\nこのセットのカテゴリ {1} 個・項目 {2} 個も削除されます（ほかのセットは残ります）。\n\n削除する前の設定は自動でバックアップします。", name, _settings.Categories.Count, items),
+                L.T("項目セットの削除"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No, MessageBoxOptions.DefaultDesktopOnly);
+        }
+        finally { _itemSetBusy = false; }
+        if (answer != MessageBoxResult.Yes || !CanChangeItemSet() || _settings.ActiveItemSet != name) return;
         _store.BackupCurrent("delete-set");
         var next = ItemSets.DeleteActive(_settings);
         ApplyItemSet(next, L.F("項目セット「{0}」を削除し、「{1}」に切り替えました。", name, next.ActiveItemSet));
@@ -494,17 +538,24 @@ public partial class App : Application
             _tray?.ShowBalloon(L.T("設定画面を閉じてから再読み込みしてください。"), warning: true);
             return;
         }
+        if (_orbit?.IsBusy == true || _itemSetBusy)
+        {
+            _tray?.ShowBalloon(L.T("メニューで編集中です。編集を終えてから再読み込みしてください。"), warning: true);
+            return;
+        }
         // 読めない（書き間違いなど）ときは今の設定のまま動かし、ファイルにも触れない（直してもう一度読み込める）
         if (!_store.TryReadCurrent(out var settings, out var error))
         {
             _tray?.ShowBalloon(L.F("設定ファイルを読み込めなかったため、今の設定のまま動作しています。ファイルを直してから、もう一度再読み込みしてください。\n({0})", error), warning: true);
             return;
         }
+        bool languageChanged = LanguageChanged(_settings, settings!);
         _settings = settings!;
         _icons.Clear();
         Palette.Apply(_settings);
         UiSounds.Prepare(_settings);
         _orbit?.CloseMenu();
+        if (languageChanged) Dispatcher.BeginInvoke(OfferRestartForLanguage);
         var hotkeyMessage = RegisterHotkey();
         if (_store.SaveBlockedReason != null) _tray?.ShowBalloon(_store.SaveBlockedReason, warning: true);
         else _tray?.ShowBalloon(L.T("設定を再読み込みしました。") + (hotkeyMessage.warning ? "\n" + hotkeyMessage.text : ""), hotkeyMessage.warning);

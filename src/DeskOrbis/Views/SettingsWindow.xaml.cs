@@ -685,7 +685,7 @@ public partial class SettingsWindow : Window
                 Margin = new Thickness(2, 4, 0, 4),
             }, row, 0);
 
-            var glyphBox = GlyphPicker.Create(cat?.Glyph ?? GlyphPresets.Default);
+            var glyphBox = GlyphPicker.Create((cat ?? _removed[slot])?.Glyph ?? GlyphPresets.Default);
             glyphBox.IsEnabled = cat != null;
             glyphBox.Margin = new Thickness(0, 4, 0, 4);
             glyphBox.SelectionChanged += (_, _) =>
@@ -779,13 +779,13 @@ public partial class SettingsWindow : Window
         _countTexts[slot].Text = _slots[slot] == null
             ? (n > 0 ? L.F("{0} 件（削除）", n) : "—")
             : L.F("{0} 件", n);
-        _countTexts[slot].Foreground = _slots[slot] == null && n > 0
-            ? Palette.DialogError
-            : DefaultTextBrush();
+        if (_slots[slot] == null && n > 0) _countTexts[slot].Foreground = Palette.DialogError;
+        else UseDefaultText(_countTexts[slot]);
     }
 
-    private Brush DefaultTextBrush() =>
-        (Brush?)TryFindResource("TextFillColorPrimaryBrush") ?? Brushes.White;
+    /// <summary>文字色を、テーマの標準の文字色に戻す（明暗を切り替えても追従するよう、リソースを参照する）。</summary>
+    private static void UseDefaultText(TextBlock text) =>
+        text.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorPrimaryBrush");
 
     private void SwapSlots(int a, int b)
     {
@@ -806,14 +806,19 @@ public partial class SettingsWindow : Window
     private void HotkeyBox_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
         _suspendHotkey();
-        HotkeyMessage.Foreground = DefaultTextBrush();
+        UseDefaultText(HotkeyMessage);
         HotkeyMessage.Text = L.T("キーを押してください（Esc で入力を終了）");
+        _hotkeyPromptShown = true;
     }
+
+    /// <summary>「キーを押してください」を表示中か。</summary>
+    private bool _hotkeyPromptShown;
 
     private void HotkeyBox_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
         _resumeHotkey();
-        if (HotkeyMessage.Text.StartsWith(L.T("キーを押して"), StringComparison.Ordinal)) HotkeyMessage.Text = "";
+        if (_hotkeyPromptShown) HotkeyMessage.Text = "";
+        _hotkeyPromptShown = false;
     }
 
     private void HotkeyBox_PreviewKeyDown(object sender, KeyEventArgs e)
@@ -866,8 +871,9 @@ public partial class SettingsWindow : Window
         }
 
         HotkeyBox.Text = gesture.Text;
-        HotkeyMessage.Foreground = DefaultTextBrush();
+        UseDefaultText(HotkeyMessage);
         HotkeyMessage.Text = L.F("{0} に設定します（保存で反映）", gesture.Text);
+        _hotkeyPromptShown = false;
         MarkDirty();
     }
 
@@ -878,6 +884,7 @@ public partial class SettingsWindow : Window
     {
         HotkeyMessage.Foreground = Palette.DialogError;
         HotkeyMessage.Text = message;
+        _hotkeyPromptShown = false;
     }
 
     private void HoverDelaySlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -948,7 +955,7 @@ public partial class SettingsWindow : Window
         if (_checkUpdates == null) return;
         CheckUpdateButton.IsEnabled = false;
         OpenUpdatePageButton.Visibility = Visibility.Collapsed;
-        UpdateResultText.Foreground = DefaultTextBrush();
+        UseDefaultText(UpdateResultText);
         UpdateResultText.Text = L.T("確認しています...");
         var result = await _checkUpdates();
         CheckUpdateButton.IsEnabled = true;
@@ -995,6 +1002,7 @@ public partial class SettingsWindow : Window
 
     private void PreviewSound(SoundKind kind)
     {
+        if (!IsLoaded) return;
         if (SelectedSoundTheme is SoundTheme theme) UiSounds.Play(theme, kind, (int)SoundVolumeSlider.Value);
     }
 
@@ -1031,6 +1039,7 @@ public partial class SettingsWindow : Window
         foreach (var kind in new[] { SoundKind.RotateClockwise, SoundKind.RotateClockwise, SoundKind.RotateClockwise,
                      SoundKind.RotateCounterClockwise, SoundKind.RotateCounterClockwise, SoundKind.RotateCounterClockwise })
         {
+            if (!IsLoaded) return; // 閉じたら止める
             PreviewSound(kind);
             await System.Threading.Tasks.Task.Delay(kind == SoundKind.RotateClockwise ? 160 : 170);
         }
@@ -1082,6 +1091,13 @@ public partial class SettingsWindow : Window
     private void SwitchDiscVariant(bool light)
     {
         if (light == _discEditingLight) return;
+        if (AppearancePresets.Normalize(DiscColorBox.Text) == null)
+        {
+            // 読めない入力のまま切り替えると消えてしまうので、元の方に戻してエラーを見せる
+            (_discEditingLight ? DiscLightRadio : DiscDarkRadio).IsChecked = true;
+            UpdateDiscColorUi();
+            return;
+        }
         StoreDiscColorText();
         _discEditingLight = light;
         BuildDiscColorPresets();
@@ -1155,7 +1171,8 @@ public partial class SettingsWindow : Window
         }
 
         var ids = KeptCategories.Select(c => c.Id).ToHashSet();
-        var orphaned = _work.Items.Where(i => !ids.Contains(i.CategoryId)).ToList();
+        var removedCategoryIds = _removed.Where(c => c != null && !ids.Contains(c.Id)).Select(c => c!.Id).ToHashSet();
+        var orphaned = _work.Items.Where(i => removedCategoryIds.Contains(i.CategoryId)).ToList();
         if (orphaned.Count > 0)
         {
             // 削除するカテゴリの項目を参照している、ほかのカテゴリのリンクも一緒に消える

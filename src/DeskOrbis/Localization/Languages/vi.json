@@ -319,7 +319,6 @@
  "次の方向（時計回り）と入れ替え": "Hoán đổi với hướng sau (theo chiều kim đồng hồ)",
  "{0} 件（削除）": "{0} mục (đã xóa)",
  "キーを押してください（Esc で入力を終了）": "Nhấn tổ hợp phím (Esc để dừng)",
- "キーを押して": "Nhấn phím",
  "日本語入力の切り替えに使うキーは、ホットキーにできません。": "Không thể dùng các phím chuyển đổi bộ gõ tiếng Nhật làm phím tắt.",
  "文字キーなどは単独では使えません。Ctrl・Alt・Shift・Win のいずれかと組み合わせてください（F1〜F24、Pause などは単独でも可）。": "Không thể dùng riêng phím ký tự và các phím tương tự. Hãy kết hợp với Ctrl, Alt, Shift hoặc Win (F1-F24, Pause và các phím tương tự có thể dùng riêng).",
  "{0} はホットキーとして使えません。": "Không thể dùng {0} làm phím tắt.",
@@ -459,5 +458,8 @@
  "起動するときの音を聞く": "Nghe thử âm thanh khởi chạy",
  "音量": "Âm lượng",
  "▶ で試し聞きできます。回転の音はホイールや方向キーでリングを回すたびに鳴り、時計回りは少し高く、反時計回りは少し低く鳴ります。どれも宇宙をイメージして Desk-Orbis が作った音です（Windows の音量にも従います）。": "Nhấn ▶ để nghe thử. Âm thanh xoay phát mỗi khi bạn xoay vòng bằng bánh xe chuột hoặc phím mũi tên: cao hơn một chút khi xoay theo chiều kim đồng hồ và thấp hơn một chút khi ngược chiều. Tất cả âm thanh được tạo riêng cho Desk-Orbis với cảm hứng vũ trụ (cũng tuân theo âm lượng của Windows).",
- "保存": "Lưu"
+ "保存": "Lưu",
+ "メニューで編集中です。編集を終えてから再読み込みしてください。": "Đang chỉnh sửa trong menu. Hãy hoàn tất chỉnh sửa rồi tải lại.",
+ "設定ファイルを保存できませんでした: {0}": "Không thể lưu tệp cài đặt: {0}",
+ "設定ファイルがほかのアプリで書き換えられています。上書きしないよう保存を止めました。通知領域のアイコンから「設定ファイルを再読み込み」を選んでから、もう一度操作してください。": "Tệp cài đặt đã bị ứng dụng khác thay đổi. Đã dừng lưu để không ghi đè. Hãy chọn \"Tải lại tệp cài đặt\" từ biểu tượng ở vùng thông báo rồi thử lại."
 }

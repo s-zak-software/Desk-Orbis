@@ -296,6 +296,7 @@ public sealed class SettingsStore
         }
         if (!TryRead(FilePath, out settings, out error, out _)) return false;
         SaveBlockedReason = settings!.SchemaVersion > AppSettings.CurrentSchemaVersion ? NewerBlock : null;
+        RememberWriteTime();
         return true;
     }
 
@@ -312,12 +313,20 @@ public sealed class SettingsStore
                 return new LoadResult(fromBackup!, L.T("設定ファイルが見つからなかったため、バックアップから復元しました。"));
             }
             var created = DefaultSettings.Create();
-            Save(created);
+            try
+            {
+                Save(created);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return new LoadResult(created, L.F("設定ファイルを保存できませんでした: {0}", ex.Message));
+            }
             return new LoadResult(created, null);
         }
 
         if (TryRead(FilePath, out var settings, out var error, out var unreadable))
         {
+            RememberWriteTime();
             if (settings!.SchemaVersion > AppSettings.CurrentSchemaVersion)
             {
                 SaveBlockedReason = NewerBlock;
@@ -349,6 +358,8 @@ public sealed class SettingsStore
             // 退避失敗は致命的ではない（その場合は壊れたファイルを上書きしない）
         }
 
+        if (!preserved) SaveBlockedReason = UnreadableBlock;
+
         if (File.Exists(BackupPath) && TryRead(BackupPath, out var backup, out _, out _))
         {
             RewriteAfterCorruption(backup!, preserved);
@@ -358,7 +369,7 @@ public sealed class SettingsStore
         var defaults = DefaultSettings.Create();
         RewriteAfterCorruption(defaults, preserved);
         return new LoadResult(defaults,
-            L.T("設定ファイルを読み込めなかったため、初期設定で起動しました。") +
+            L.T("設定ファイルを読み込めなかったため、初期設定で起動しました。") + (L.IsJapanese ? "" : " ") +
             (preserved ? L.F("元のファイルは {0} に退避済みです。", Path.GetFileName(corrupt)) : L.T("元のファイルはそのまま残しています。")) +
             $"\n({error})");
     }
@@ -382,10 +393,39 @@ public sealed class SettingsStore
         }
     }
 
+    /// <summary>
+    /// 最後に読み込んだ・保存したときの設定ファイルの更新日時。保存の前に比べ、メモ帳などで書き換えられていたら上書きしない
+    /// （手で直した内容を、アプリの保存で黙って消さないように）。
+    /// </summary>
+    private DateTime? _knownWriteTime;
+
+    private void RememberWriteTime()
+    {
+        try { _knownWriteTime = File.Exists(FilePath) ? File.GetLastWriteTimeUtc(FilePath) : null; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _knownWriteTime = null; }
+    }
+
+    /// <summary>読み込んだ後に、ほかのアプリ（メモ帳など）で設定ファイルが書き換えられたか。</summary>
+    public bool ChangedOutside()
+    {
+        try
+        {
+            return _knownWriteTime is DateTime known && File.Exists(FilePath) && File.GetLastWriteTimeUtc(FilePath) != known;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
     public void Save(AppSettings settings)
     {
         if (SaveBlockedReason != null) throw new IOException(SaveBlockedReason);
+        if (ChangedOutside())
+            throw new IOException(L.T("設定ファイルがほかのアプリで書き換えられています。上書きしないよう保存を止めました。通知領域のアイコンから「設定ファイルを再読み込み」を選んでから、もう一度操作してください。"));
         Directory.CreateDirectory(DataDirectory);
+        // その日のバックアップは、書き換える前の内容で取る
+        DailyBackup();
         var temp = FilePath + ".tmp";
         File.WriteAllText(temp, JsonSerializer.Serialize(settings, JsonOptions));
 
@@ -393,7 +433,8 @@ public sealed class SettingsStore
             File.Replace(temp, FilePath, BackupPath, ignoreMetadataErrors: true);
         else
             File.Move(temp, FilePath);
-        DailyBackup();
+        RememberWriteTime();
+        DailyBackup(); // 初めて保存したとき（その日の分がまだ無いとき）
     }
 
     /// <param name="unreadable">ファイルの中身ではなく、読み取り自体に失敗した（使用中・アクセス拒否など）。</param>

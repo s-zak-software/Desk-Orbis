@@ -347,6 +347,7 @@ public partial class OrbitWindow : Window
         Palette.Apply(_getSettings());
         BuildCategoryNodes(_getSettings());
         ClearItems();
+        _categoryFocusRing.Visibility = Visibility.Collapsed;
         BuildHomeNodes();
         _homeLayer.Visibility = Visibility.Collapsed;
         UpdateHomeLayer();
@@ -894,6 +895,14 @@ public partial class OrbitWindow : Window
     private double OuterNodeAngle(ItemNode node) =>
         OuterAnchor + RingOffset(node.Index, _outerPos, _items.Count) * SlotAngle;
 
+    /// <summary>外周の項目の、回転し終えた後の角度。</summary>
+    private double OuterNodeTargetAngle(ItemNode node)
+    {
+        double anchor = InGroupMode && InnerSelectedNode is { } s ? InnerNodeTargetAngle(s)
+            : _selected != null ? _selected.Slot * SlotAngle + _innerTween.Target : 0;
+        return Mod(anchor + RingOffset(node.Index, _outerTween.Target, _items.Count) * SlotAngle, 360);
+    }
+
     /// <summary>回転し終えた後の角度（キー操作の判断用）。</summary>
     private double InnerNodeTargetAngle(ItemNode node) =>
         Mod(_groupAnchorTween.Target + RingOffset(node.Index, _innerItemsTween.Target, _innerNodes.Count) * SlotAngle, 360);
@@ -1270,7 +1279,7 @@ public partial class OrbitWindow : Window
         if (_selected == null || !groupNode.CanEnter) return;
         CancelHover();
         EndTransition();
-        double angle = OuterNodeAngle(groupNode);
+        double angle = keyboard ? OuterNodeTargetAngle(groupNode) : OuterNodeAngle(groupNode);
         string? containerId = OuterContainerId; // グループがあったまとまり（＝今の外周）
         bool fromCategories = !InGroupMode;
         if (InGroupMode)
@@ -1732,7 +1741,8 @@ public partial class OrbitWindow : Window
         if (_getSettings().HistoryEnabled && !FolderBrowser.IsVirtual(item)) _history.Record(item.Id);
 
         var target = _pasteTarget;
-        bool canPaste = !copyOnly && target != IntPtr.Zero && target != new WindowInteropHelper(this).Handle && NativeMethods.IsWindow(target);
+        bool canPaste = !copyOnly && NativeMethods.IsPasteTarget(target);
+        int generation = _openGeneration;
         CloseMenu();
         if (!canPaste)
         {
@@ -1741,8 +1751,15 @@ public partial class OrbitWindow : Window
         }
         // メニューが隠れてから、元のアプリを前面に戻して貼り付ける
         await Task.Delay(150);
+        if (generation != _openGeneration || IsOpen)
+        {
+            // 待つ間にメニューを開き直した: 前面を奪わず、コピーしたことだけ知らせる
+            _notify(L.F("「{0}」をコピーしました。貼り付けたい場所で Ctrl+V を押してください。", item.Name));
+            return;
+        }
         NativeMethods.SetForegroundWindow(target);
         await Task.Delay(120);
+        if (generation != _openGeneration || IsOpen) return;
         if (NativeMethods.GetForegroundWindow() != target)
         {
             _notify(L.F("「{0}」をコピーしました（元のアプリに戻れなかったため、Ctrl+V で貼り付けてください）。", item.Name));
@@ -1829,9 +1846,17 @@ public partial class OrbitWindow : Window
             if (_getSettings().HistoryEnabled)
                 foreach (var (item, result) in results)
                     if (result.Success && !FolderBrowser.IsVirtual(item)) _history.Record(item.Id);
-            if (generation != _openGeneration) return; // メニューを開き直していたら、そちらには触れない
-
             var failed = results.Where(r => !r.Result.Success).ToList();
+            if (generation != _openGeneration)
+            {
+                // メニューを開き直していたら、そちらには触れない（失敗だけは通知で知らせる）
+                if (failed.Count > 0)
+                    _notify(results.Count == 1
+                        ? failed[0].Result.Error ?? L.T("起動に失敗しました")
+                        : L.F("{0} 件中 {1} 件を起動しました。起動できなかった項目: ", results.Count, results.Count - failed.Count) +
+                          string.Join(L.ListSeparator, failed.Select(f => f.Item.Name)) + L.F("（{0}）", failed[0].Result.Error));
+                return;
+            }
             if (failed.Count == 0)
             {
                 if (effect != null && IsOpen)
@@ -1849,7 +1874,7 @@ public partial class OrbitWindow : Window
                 var message = results.Count == 1
                     ? failed[0].Result.Error ?? L.T("起動に失敗しました")
                     : L.F("{0} 件中 {1} 件を起動しました。起動できなかった項目: ", results.Count, results.Count - failed.Count) +
-                      string.Join("、", failed.Select(f => f.Item.Name)) + L.F("（{0}）", failed[0].Result.Error);
+                      string.Join(L.ListSeparator, failed.Select(f => f.Item.Name)) + L.F("（{0}）", failed[0].Result.Error);
                 if (IsOpen && IsActive)
                 {
                     ShowMessage(message);
@@ -2443,7 +2468,7 @@ public partial class OrbitWindow : Window
     private void OnPreviewMouseRightButtonUp(object sender, MouseButtonEventArgs e)
     {
         e.Handled = true;
-        if (_drag != null) return;
+        if (_drag != null || _launching || _effectPlaying) return;
         if (_searchActive)
         {
             ShowSearchContextMenu();
@@ -2573,7 +2598,11 @@ public partial class OrbitWindow : Window
             var (glyph, header, action, enabled) = entry.Value;
             var mi = new MenuItem { Header = header, Tag = glyph, Style = itemStyle, IsEnabled = enabled };
             // メニューが閉じてから実行する（ダイアログを開く処理があるため）
-            mi.Click += (_, _) => Dispatcher.BeginInvoke(action, DispatcherPriority.Background);
+            mi.Click += (_, _) =>
+            {
+                _contextMenuOpen = false;
+                Dispatcher.BeginInvoke(action, DispatcherPriority.Background);
+            };
             menu.Items.Add(mi);
         }
 
@@ -2616,6 +2645,7 @@ public partial class OrbitWindow : Window
     /// <summary>ダイアログ表示中はメニューを閉じずに残す。</summary>
     private T WithDialog<T>(Func<T> show)
     {
+        ShowPointer(); // キー操作で隠していても、ダイアログの上では見えるように
         _dialogDepth++;
         try
         {
@@ -2666,6 +2696,7 @@ public partial class OrbitWindow : Window
         var prev = _selected;
         _selected = null;
         ResetGroupMode();
+        BuildHomeNodes();
         var settings = _getSettings();
         BuildCategoryNodes(settings);
         ClearItems();
@@ -2781,6 +2812,7 @@ public partial class OrbitWindow : Window
                 edited.Order = ItemTree.NextOrder(s, edited.CategoryId, edited.ParentId);
             s.Items[index] = edited;
         });
+        if (_searchActive) _search.RefreshResults();
     }
 
     /// <summary>項目・グループの削除、またはリンクを外す。消える中身とリンクの件数を確認してから行う。</summary>

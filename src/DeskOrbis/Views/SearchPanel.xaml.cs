@@ -254,9 +254,18 @@ public partial class SearchPanel : UserControl
             _lastMouse = p;
             row.IsSelected = true;
         };
-        row.MouseLeftButtonUp += (_, _) => LaunchRequested?.Invoke(item, iconElement);
+        row.PreviewMouseLeftButtonDown += (_, _) => _pressedRow = row;
+        row.MouseLeftButtonUp += (_, _) =>
+        {
+            bool pressedHere = _pressedRow == row;
+            _pressedRow = null;
+            if (pressedHere) LaunchRequested?.Invoke(item, iconElement);
+        };
         return row;
     }
+
+    /// <summary>マウスのボタンを押した行（離したときに同じ行なら起動する）。</summary>
+    private ListBoxItem? _pressedRow;
 
     private void QueryBox_PreviewKeyDown(object sender, KeyEventArgs e)
     {

@@ -65,6 +65,9 @@ public static class UiSounds
     {
         if (!s.Sounds) return;
         var (theme, volume) = (s.SoundTheme, s.SoundVolume);
+        int step = Math.Clamp(volume / 10 * 10, 10, 100);
+        foreach (var key in Cache.Keys)
+            if (key.Item1 != theme || key.Item3 != step) Cache.TryRemove(key, out _);
         Task.Run(() =>
         {
             foreach (var kind in Enum.GetValues<SoundKind>()) Get(theme, kind, volume);

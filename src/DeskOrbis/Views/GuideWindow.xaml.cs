@@ -20,7 +20,7 @@ public partial class GuideWindow : Window
         L.Apply(this);
         _openMenu = openMenu;
         _openSettings = openSettings;
-        OpenText.Text = L.F("{0} を押すと、マウスポインターのある画面の中央に開きます（ホットキーは設定で変えられます）。", hotkeyText) +
+        OpenText.Text = L.F("{0} を押すと、マウスポインターのある画面の中央に開きます（ホットキーは設定で変えられます）。", hotkeyText) + (L.IsJapanese ? "" : " ") +
                         L.T("スタートメニューやタスクバーにピン留めした Desk-Orbis のアイコン、通知領域のアイコンのクリックでも開けます。");
     }
 

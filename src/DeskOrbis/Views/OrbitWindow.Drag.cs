@@ -513,6 +513,7 @@ public partial class OrbitWindow
     /// </summary>
     private void RefreshAfterDrag(string movedId, Point dropPoint)
     {
+        BuildHomeNodes();
         var old = CapturePositions();
         var settings = _getSettings();
         var byId = settings.Items.GroupBy(i => i.Id).ToDictionary(g => g.Key, g => g.First());

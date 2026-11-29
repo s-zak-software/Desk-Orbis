@@ -127,6 +127,9 @@ public static class L
         }
     }
 
+    /// <summary>名前を並べるときの区切り（日本語・中国語は「、」、ほかは「, 」）。</summary>
+    public static string ListSeparator => Current is Japanese or "zh-Hans" or "zh-Hant" ? "、" : ", ";
+
     /// <summary>文言を今の言語で返す。</summary>
     public static string T(string ja)
     {
