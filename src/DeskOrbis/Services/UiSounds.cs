@@ -86,7 +86,7 @@ public static class UiSounds
     private static SoundPlayer? Get(SoundTheme theme, SoundKind kind, int volume)
     {
         volume = Math.Clamp(volume / 10 * 10, 10, 100);
-        if (!Enum.IsDefined(theme)) theme = SoundTheme.Stardust;
+        if (!Enum.IsDefined(theme)) theme = SoundTheme.Nebula;
         return Cache.GetOrAdd((theme, kind, volume), key => new Lazy<SoundPlayer?>(() => Build(key.Item1, key.Item2, key.Item3))).Value;
     }
 

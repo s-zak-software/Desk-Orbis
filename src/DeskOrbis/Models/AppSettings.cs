@@ -63,7 +63,7 @@ public sealed class AppSettings
     public bool Sounds { get; set; }
 
     /// <summary>操作音の種類。</summary>
-    public SoundTheme SoundTheme { get; set; } = SoundTheme.Stardust;
+    public SoundTheme SoundTheme { get; set; } = SoundTheme.Nebula;
 
     /// <summary>操作音の音量（%）。10〜100。</summary>
     public int SoundVolume { get; set; } = 60;

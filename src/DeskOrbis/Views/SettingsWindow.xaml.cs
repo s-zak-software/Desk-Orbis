@@ -115,7 +115,7 @@ public partial class SettingsWindow : Window
         foreach (var (theme, label) in UiSounds.Themes)
             SoundThemeBox.Items.Add(new ComboBoxItem { Content = label, Tag = theme });
         SoundThemeBox.SelectedItem = work.Sounds
-            ? SoundThemeBox.Items.Cast<ComboBoxItem>().FirstOrDefault(i => i.Tag is SoundTheme t && t == work.SoundTheme) ?? SoundThemeBox.Items[1]
+            ? SoundThemeBox.Items.Cast<ComboBoxItem>().FirstOrDefault(i => i.Tag is SoundTheme t && t == work.SoundTheme) ?? SoundThemeBox.Items.Cast<ComboBoxItem>().First(i => i.Tag is SoundTheme.Nebula)
             : SoundThemeBox.Items[0];
         SoundVolumeSlider.Value = Math.Clamp(work.SoundVolume, 10, 100);
         SoundOnOpenCheck.IsChecked = work.SoundOnOpen;
@@ -1087,7 +1087,7 @@ public partial class SettingsWindow : Window
 
         if (AppearancePresets.Normalize(DiscColorBox.Text) == null)
         {
-            Tabs.SelectedIndex = 2;
+            Tabs.SelectedIndex = 3; // 見た目
             DiscColorError.Text = "#RRGGBB の形式で入力してください";
             return;
         }
