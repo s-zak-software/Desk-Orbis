@@ -292,6 +292,8 @@ public partial class OrbitWindow : Window
 
     public void Open()
     {
+        // 直前に使っていたアプリの日本語入力の状態（画面中央の「A」「あ」が出ないよう引き継ぐ）
+        var ime = IsVisible ? null : CaptureForegroundIme();
         _openGeneration++;
         _launching = false;
         CancelDrag();
@@ -323,9 +325,11 @@ public partial class OrbitWindow : Window
         // マウスポインターを中央ハブへ移動
         NativeMethods.SetCursorPos(center.X, center.Y);
 
+        ApplyIme(ime);
         Activate();
         NativeMethods.SetForegroundWindow(new WindowInteropHelper(this).Handle);
         Focus();
+        FocusForTyping();
         _lastMouse = CursorInWindow();
         _hubHover = false; // 開いた直後はポインターを中央に移しただけなので、ホバー扱いしない
 
@@ -547,6 +551,7 @@ public partial class OrbitWindow : Window
             RecentItems);
         _search.LaunchRequested += (item, source) => RunItem(item, source);
         _search.CloseRequested += CloseSearch;
+        _search.TypedWhileHidden += () => { if (IsVisible && !_searchActive && _drag == null) OpenSearch("", keepInput: true); };
         Place(_search, Center - 210, Center - 206);
         Root.Children.Add(_search);
 
@@ -1615,6 +1620,9 @@ public partial class OrbitWindow : Window
             case Key.Left: HandleDirection(270); break;
             case Key.Enter: HandleEnter(); break;
             case Key.Escape: HandleEscape(); break;
+            case Key.Back or Key.Delete or Key.Tab or Key.Space or Key.Home or Key.End or Key.PageUp or Key.PageDown:
+                e.Handled = true; // 待機中の（見えない）検索欄を書き換えないように
+                return;
             default: return;
         }
         e.Handled = true;
@@ -1883,12 +1891,15 @@ public partial class OrbitWindow : Window
             return;
         }
 
-        if (char.IsWhiteSpace(c)) return;
         e.Handled = true;
+        if (char.IsWhiteSpace(c)) return; // 空白では検索を始めない（待機中の検索欄にも入れない）
         OpenSearch(e.Text);
     }
 
-    private void OpenSearch(string initialText)
+    /// <summary>
+    /// 検索を始める。keepInput のときは、待機中の検索欄に打ち始めた入力（日本語の変換中の文字など）をそのまま続ける。
+    /// </summary>
+    private void OpenSearch(string initialText, bool keepInput = false)
     {
         if (_searchActive) return;
         CancelHover();
@@ -1905,9 +1916,28 @@ public partial class OrbitWindow : Window
         SetRingsVisible(false);
         AnimateDisc(1.0);
         _search.Visibility = Visibility.Visible;
+        _search.IsHitTestVisible = true;
         if (AnimationEnabled) Animate(_search, OpacityProperty, 0, 1);
         else SetNow(_search, OpacityProperty, 1);
-        _search.Start(initialText);
+        if (keepInput) _search.Reveal();
+        else _search.Start(initialText);
+    }
+
+    /// <summary>
+    /// リングを表示している間の入力先: 見えない検索欄（待機）。
+    /// 日本語入力がオンでも、打ち始めた文字の変換が最初から検索欄の中で行われ、表示されるようになる。
+    /// </summary>
+    private void FocusForTyping()
+    {
+        if (_searchActive)
+        {
+            _search.FocusQuery();
+            return;
+        }
+        SetNow(_search, OpacityProperty, 0);
+        _search.IsHitTestVisible = false;
+        _search.Visibility = Visibility.Visible;
+        _search.Standby();
     }
 
     /// <summary>最近使った項目（新しい順）。削除・非表示にした項目と、カテゴリが無くなった項目は除く。</summary>
@@ -1937,8 +1967,7 @@ public partial class OrbitWindow : Window
         ResetSearch();
         AnimateDisc(DiscRadiusHome / DiscRadiusFull);
         RefreshFocus();
-        Focus();
-        Keyboard.Focus(this);
+        FocusForTyping();
     }
 
     /// <summary>アニメーションなしで検索を終える（メニューを開き直すときなど）。</summary>
@@ -1946,7 +1975,8 @@ public partial class OrbitWindow : Window
     {
         if (!_searchActive) return;
         _searchActive = false;
-        _search.Visibility = Visibility.Collapsed;
+        SetNow(_search, OpacityProperty, 0);
+        _search.IsHitTestVisible = false;
         SetRingsVisible(true);
     }
 
@@ -2121,7 +2151,7 @@ public partial class OrbitWindow : Window
             if (IsVisible)
             {
                 Activate();
-                Focus();
+                FocusForTyping();
             }
         }
     }

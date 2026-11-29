@@ -22,6 +22,23 @@ internal static class NativeMethods
     [DllImport("user32.dll")]
     public static extern bool AllowSetForegroundWindow(int processId);
 
+    // ---- IME（日本語入力のオン／オフ） ----
+    public const uint WM_IME_CONTROL = 0x0283;
+    public const int IMC_GETCONVERSIONMODE = 0x0001;
+    public const int IMC_SETCONVERSIONMODE = 0x0002;
+    public const int IMC_GETOPENSTATUS = 0x0005;
+    public const int IMC_SETOPENSTATUS = 0x0006;
+    public const uint SMTO_ABORTIFHUNG = 0x0002;
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr GetForegroundWindow();
+
+    [DllImport("imm32.dll")]
+    public static extern IntPtr ImmGetDefaultIMEWnd(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam, uint flags, uint timeoutMs, out IntPtr result);
+
     public static readonly IntPtr HWND_TOPMOST = new(-1);
     public static readonly IntPtr HWND_MESSAGE = new(-3);
     public const uint SWP_NOACTIVATE = 0x0010;

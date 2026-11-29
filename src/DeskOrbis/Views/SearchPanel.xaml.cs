@@ -34,6 +34,13 @@ public partial class SearchPanel : UserControl
     /// <summary>検索を閉じてホームに戻るよう求められた（Esc、空欄での Backspace）。</summary>
     public event Action? CloseRequested;
 
+    /// <summary>待機中（隠れている間）に文字が入り始めた（日本語入力の変換中の文字・貼り付けなど）。</summary>
+    public event Action? TypedWhileHidden;
+
+    // 待機中: メニューのリングを表示している間も、入力先は（見えない）検索欄に置いておく。
+    // 日本語入力がオンのとき、打ち始めた文字の変換が最初から検索欄の中で行われ、入力先を移して変換が途切れることがない
+    private bool _standby;
+
     public SearchPanel()
     {
         InitializeComponent();
@@ -51,6 +58,7 @@ public partial class SearchPanel : UserControl
     /// <summary>検索を始める。最初に打たれた文字を引き継ぐ。</summary>
     public void Start(string initialText)
     {
+        _standby = false;
         _lastMouse = null;
         QueryBox.Text = initialText;
         QueryBox.CaretIndex = QueryBox.Text.Length;
@@ -62,6 +70,24 @@ public partial class SearchPanel : UserControl
     }
 
     public bool IsQueryFocused => QueryBox.IsKeyboardFocused;
+
+    /// <summary>待機する: 検索欄を空にして入力先にする（パネル自体は呼び出し側が見えなくしておく）。</summary>
+    public void Standby()
+    {
+        _standby = true;
+        if (QueryBox.Text.Length > 0) QueryBox.Text = "";
+        ResultList.Items.Clear();
+        UpdateLayout();
+        FocusQuery();
+    }
+
+    /// <summary>待機中に打ち始めた入力をそのまま続けて、検索を始める（変換中の文字はそのまま）。</summary>
+    public void Reveal()
+    {
+        _standby = false;
+        _lastMouse = null;
+        Refresh();
+    }
 
     public void FocusQuery()
     {
@@ -77,7 +103,15 @@ public partial class SearchPanel : UserControl
         FocusQuery();
     }
 
-    private void QueryBox_TextChanged(object sender, TextChangedEventArgs e) => Refresh();
+    private void QueryBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_standby)
+        {
+            if (QueryBox.Text.Length > 0) TypedWhileHidden?.Invoke();
+            return;
+        }
+        Refresh();
+    }
 
     private void Refresh()
     {
@@ -164,6 +198,7 @@ public partial class SearchPanel : UserControl
 
     private void QueryBox_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (_standby) return; // 待機中のキー操作はメニューが扱う
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
         switch (key)
         {
