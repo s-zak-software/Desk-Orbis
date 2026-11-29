@@ -251,15 +251,19 @@ public partial class OrbitWindow : Window
     private readonly Action _openSettings;
     private readonly HistoryStore _history;
     private readonly AppCatalog _apps;
+    /// <summary>メニューが閉じているときの知らせ（通知領域の通知）。</summary>
+    private readonly Action<string> _notify;
     private const int MaxAppResults = 20;
 
     /// <param name="applySettings">編集結果を保存・反映する。エラー時はメッセージを返す。</param>
     /// <param name="canEdit">メニューから編集してよいか（設定画面を開いている間は false）。</param>
     /// <param name="openSettings">設定画面を開く。</param>
     public OrbitWindow(Func<AppSettings> getSettings, IconProvider icons,
-        Func<AppSettings, string?> applySettings, Func<bool> canEdit, Action openSettings, HistoryStore history, AppCatalog apps)
+        Func<AppSettings, string?> applySettings, Func<bool> canEdit, Action openSettings, HistoryStore history, AppCatalog apps,
+        Action<string> notify)
     {
         _apps = apps;
+        _notify = notify;
         // 一覧を読み込み終えたら、表示中の検索結果に反映する
         _apps.Updated += () => Dispatcher.BeginInvoke(() => { if (_searchActive) _search.RefreshResults(); });
         _getSettings = getSettings;
@@ -873,7 +877,8 @@ public partial class OrbitWindow : Window
     /// <summary>外周の項目を選んだとき: グループなら中に入り、それ以外は起動する。</summary>
     private void ActivateNode(ItemNode node)
     {
-        if (node.IsGroup) EnterGroup(node, keyboard: _level == Level.Item);
+        if (node.IsGroup && ShiftDown) LaunchGroup(node.Item, node.Shell);
+        else if (node.IsGroup) EnterGroup(node, keyboard: _level == Level.Item);
         else if (node.Resolved != null) RunItem(node.Resolved, node.Shell);
     }
 
@@ -1221,7 +1226,11 @@ public partial class OrbitWindow : Window
     private void OnInnerNodeClick(ItemNode node)
     {
         CancelHover();
-        if (node.IsGroup)
+        if (node.IsGroup && ShiftDown)
+        {
+            LaunchGroup(node.Item, node.Shell);
+        }
+        else if (node.IsGroup)
         {
             if (_innerSelected?.Id != node.Item.Id)
             {
@@ -1535,30 +1544,52 @@ public partial class OrbitWindow : Window
     /// 時間がかかっているときは「確認しています…」を表示する。
     /// </summary>
     /// <param name="source">演出の起点にする要素（選んだ項目のアイコンなど）。</param>
-    private async void RunItem(LaunchItem item, FrameworkElement? source = null)
+    private void RunItem(LaunchItem item, FrameworkElement? source = null) => RunItems(new[] { item }, source);
+
+    /// <summary>まとめて起動するとき、次の項目を起動するまでの間隔（一度に立ち上がって重くならないように）。</summary>
+    private const int GroupLaunchIntervalMs = 150;
+
+    /// <summary>
+    /// 項目を順に起動する（1件なら通常の起動、複数ならグループのまとめて起動）。
+    /// すべて起動できたら演出の後にメニューを閉じ、起動できなかった項目があればメニューに残して知らせる。
+    /// </summary>
+    /// <param name="progressText">時間がかかっているときに表示する文（null なら「確認しています…」）。</param>
+    private async void RunItems(IReadOnlyList<LaunchItem> items, FrameworkElement? source, string? progressText = null)
     {
-        if (_launching) return;
+        if (_launching || items.Count == 0) return;
         _launching = true;
         int generation = _openGeneration;
-        var slow = StartSlowNotice();
+        var slow = StartSlowNotice(progressText);
         var clock = Stopwatch.StartNew();
         // 起動と同時に演出を始める（アプリが立ち上がるまでの時間を延ばさない）
         var effect = StartLaunchEffect(source);
         try
         {
-            var launch = Task.Run(() => Launcher.Launch(item));
+            var launch = Task.Run(() =>
+            {
+                var list = new List<(LaunchItem Item, LaunchResult Result)>();
+                foreach (var item in items)
+                {
+                    if (list.Count > 0) System.Threading.Thread.Sleep(GroupLaunchIntervalMs);
+                    list.Add((item, Launcher.Launch(item)));
+                }
+                return list;
+            });
             if (effect != null && await Task.WhenAny(launch, effect) != launch && generation == _openGeneration)
             {
                 // 起動が演出より長引いた: いつもどおり閉じられるようにし、ほかのアプリへ移っていたら閉じる
                 _effectPlaying = false;
                 if (!IsActive) CloseMenu();
             }
-            var result = await launch;
+            var results = await launch;
             slow.Stop();
-            if (result.Success && _getSettings().HistoryEnabled) _history.Record(item.Id);
+            if (_getSettings().HistoryEnabled)
+                foreach (var (item, result) in results)
+                    if (result.Success) _history.Record(item.Id);
             if (generation != _openGeneration) return; // メニューを開き直していたら、そちらには触れない
 
-            if (result.Success)
+            var failed = results.Where(r => !r.Result.Success).ToList();
+            if (failed.Count == 0)
             {
                 if (effect != null && IsOpen)
                 {
@@ -1572,9 +1603,21 @@ public partial class OrbitWindow : Window
             else
             {
                 if (effect != null) CancelLaunchEffect();
-                // 待っている間にほかのアプリへ移っていたら、メニューを閉じる（前面に戻ってこないように）
-                if (IsVisible && !IsActive) CloseMenu();
-                else ShowMessage(result.Error ?? "起動に失敗しました");
+                var message = results.Count == 1
+                    ? failed[0].Result.Error ?? "起動に失敗しました"
+                    : $"{results.Count} 件中 {results.Count - failed.Count} 件を起動しました。起動できなかった項目: " +
+                      string.Join("、", failed.Select(f => f.Item.Name)) + $"（{failed[0].Result.Error}）";
+                if (IsOpen && IsActive)
+                {
+                    ShowMessage(message);
+                }
+                else
+                {
+                    // 起動したアプリが前面に出た・ほかのアプリへ移ったなどでメニューが閉じた（閉じる）ときは、通知で知らせる
+                    // （メニューを前面に戻さない）
+                    CloseMenu();
+                    _notify(message);
+                }
             }
         }
         finally
@@ -1588,14 +1631,50 @@ public partial class OrbitWindow : Window
         }
     }
 
+    /// <summary>まとめて起動するとき、確かめてから起動する件数（これより多いと確認する）。</summary>
+    private const int GroupLaunchConfirmCount = 10;
+
+    /// <summary>グループの直下にある、起動できる項目（リンクは参照先。中のグループは含めない）。</summary>
+    private List<LaunchItem> GroupLaunchables(LaunchItem group)
+    {
+        var settings = _getSettings();
+        return ItemTree.Children(settings, group.CategoryId, group.Id, enabledOnly: true)
+            .Where(i => i.Type != ItemType.Group)
+            .Select(i => ItemTree.Resolve(settings, i))
+            .OfType<LaunchItem>()
+            .GroupBy(i => i.Id).Select(g => g.First()) // 同じ項目へのリンクが重なっていても1回だけ
+            .ToList();
+    }
+
+    /// <summary>グループの直下の項目をまとめて起動する（右クリック「まとめて起動」、Shift+クリック、Shift+Enter）。</summary>
+    private void LaunchGroup(LaunchItem group, FrameworkElement? source)
+    {
+        CancelHover();
+        var items = GroupLaunchables(group);
+        if (items.Count == 0)
+        {
+            ShowMessage($"「{group.Name}」には、まとめて起動できる項目がありません。", isError: false);
+            return;
+        }
+        if (items.Count > GroupLaunchConfirmCount)
+        {
+            var answer = WithDialog(() => MessageBox.Show(this, $"「{group.Name}」の {items.Count} 件をまとめて起動しますか？",
+                "まとめて起動", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.Yes));
+            if (answer != MessageBoxResult.Yes) return;
+        }
+        RunItems(items, source, $"「{group.Name}」の {items.Count} 件を起動しています…");
+    }
+
+    private static bool ShiftDown => Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
+
     /// <summary>300ms 以上かかったら「確認しています…」を表示するタイマー。</summary>
-    private DispatcherTimer StartSlowNotice()
+    private DispatcherTimer StartSlowNotice(string? text = null)
     {
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
         timer.Tick += (_, _) =>
         {
             timer.Stop();
-            ShowMessage("確認しています…", isError: false);
+            ShowMessage(text ?? "確認しています…", isError: false);
         };
         timer.Start();
         return timer;
@@ -1775,6 +1854,14 @@ public partial class OrbitWindow : Window
 
     private void HandleEnter()
     {
+        // Shift+Enter: 選んでいるグループの中身をまとめて起動
+        if (ShiftDown)
+        {
+            if (_level == Level.Item && FocusedNode is { IsGroup: true } group) LaunchGroup(group.Item, group.Shell);
+            else if (_level == Level.Category && InGroupMode && _innerSelected!.Type == ItemType.Group)
+                LaunchGroup(_innerSelected, InnerSelectedNode?.Shell);
+            return;
+        }
         if (_level == Level.Item && FocusedNode is { } node)
         {
             ActivateNode(node);
@@ -1884,6 +1971,11 @@ public partial class OrbitWindow : Window
     {
         _hoverTimer.Stop();
         if (_press != null || _drag != null) return;
+        if (ShiftDown && (_hoverOuter != null || _hoverInner != null))
+        {
+            _hoverTimer.Start(); // Shift を離すまで待つ（その間にクリックすれば、まとめて起動）
+            return;
+        }
         if (_hoverOuter != null)
         {
             var outer = _hoverOuter;
@@ -2117,6 +2209,7 @@ public partial class OrbitWindow : Window
             if (node.IsGroup)
             {
                 ShowContextMenu(
+                    ("\uE768", "まとめて起動（Shift+クリック）", () => LaunchGroup(it, node.Shell), GroupLaunchables(it).Count > 0),
                     ("\uE8E5", "開く", () => OpenGroupNode(node), true),
                     ("\uE70F", "グループを編集...", () => EditGroup(it), true),
                     null,

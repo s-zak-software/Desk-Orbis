@@ -63,7 +63,8 @@ public partial class App : Application
             canEdit: () => _settingsWindow == null, // 設定画面と同時に編集すると上書きし合うため
             openSettings: OpenSettings,
             history: _history,
-            apps: _apps);
+            apps: _apps,
+            notify: message => _tray?.ShowBalloon(message, warning: true));
         // スタートメニューのアプリの一覧は裏で読み込んでおく（検索ですぐ使えるように）
         if (_settings.SearchStartMenuApps) _apps.Refresh();
         _tray = new TrayIcon(ShowMenu, OpenSettings, OpenSettingsFile, ReloadSettings, ExitApp);
