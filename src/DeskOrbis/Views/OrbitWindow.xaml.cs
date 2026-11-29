@@ -290,10 +290,14 @@ public partial class OrbitWindow : Window
     // 表示・非表示
     // =====================================================================
 
+    /// <summary>メニューを表示しているか（閉じる途中の、透明になって隠れるのを待っている間は含まない）。</summary>
+    public bool IsOpen => IsVisible && !_hidePending;
+
     public void Open()
     {
         // 直前に使っていたアプリの日本語入力の状態（画面中央の「A」「あ」が出ないよう引き継ぐ）
-        var ime = IsVisible ? null : CaptureForegroundIme();
+        var ime = IsOpen ? null : CaptureForegroundIme();
+        CancelPendingHide();
         _openGeneration++;
         _launching = false;
         CancelDrag();
@@ -317,6 +321,7 @@ public partial class OrbitWindow : Window
         UpdateHub();
 
         SetNow(Root, OpacityProperty, 0);
+        Root.IsHitTestVisible = true;
         Show();
         // DPI の異なるモニターへ移動すると WPF がサイズを再計算するため、2回位置合わせする
         var monitor = MonitorAtCursor();
@@ -351,14 +356,49 @@ public partial class OrbitWindow : Window
 
     public void CloseMenu()
     {
-        if (!IsVisible || HoldOpen) return;
+        if (!IsOpen || HoldOpen) return;
         CancelDrag();
         CancelHover();
         HideMessage();
         ShowPointer();
         StopSpokeFlow();
         StopStars();
+        HideAfterTransparentFrame();
+    }
+
+    // ---- 閉じ方 ----
+    // 背景を透明にできるウィンドウは、隠したときの最後の画面を覚えていて、次に表示した瞬間（新しい画面を描くまでの間）
+    // それを映してしまう。そのままだと、開くたびに前回閉じたときのメニューが一瞬濃く映ってちらつく。
+    // そこで閉じるときは、先に中身を透明にし、透明な画面が描かれてから隠す（次に開いた瞬間に映るのは透明な画面になる）。
+    private bool _hidePending;
+    private int _hideFrames;
+    private const int HideAfterFrames = 3;
+
+    private void HideAfterTransparentFrame()
+    {
+        SetNow(Root, OpacityProperty, 0);
+        Root.IsHitTestVisible = false; // 透明になって隠れるまでの間、クリックを受けない
+        if (_hidePending) return;
+        _hidePending = true;
+        _hideFrames = 0;
+        CompositionTarget.Rendering += OnHideFrame;
+    }
+
+    private void OnHideFrame(object? sender, EventArgs e)
+    {
+        if (++_hideFrames < HideAfterFrames) return;
+        CompositionTarget.Rendering -= OnHideFrame;
+        if (!_hidePending) return;
+        _hidePending = false;
         Hide();
+    }
+
+    /// <summary>閉じる途中で開き直されたら、隠すのをやめる。</summary>
+    private void CancelPendingHide()
+    {
+        if (!_hidePending) return;
+        _hidePending = false;
+        CompositionTarget.Rendering -= OnHideFrame;
     }
 
     public void ForceClose()

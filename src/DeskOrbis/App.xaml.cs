@@ -136,7 +136,7 @@ public partial class App : Application
     private void ToggleMenu()
     {
         if (_orbit == null) return;
-        if (_orbit.IsVisible) _orbit.CloseMenu();
+        if (_orbit.IsOpen) _orbit.CloseMenu();
         else _orbit.Open();
     }
 
