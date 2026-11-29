@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -16,11 +17,14 @@ namespace DeskOrbis.Views;
 /// </summary>
 public partial class SupportWindow : Window
 {
-    /// <summary>(ボタンの文言, ページの URL, QR コードの画像（Assets の中。無ければ null）)。文言は表示の言語で引く。</summary>
-    private static (string Label, string Url, string? Qr)[] Links => new[]
+    /// <summary>
+    /// (ボタンの文言, ページの URL, QR コードの画像（Assets の中。無ければ null）, 日本語のサービスか)。文言は表示の言語で引く。
+    /// 地域で分けた文言（「日本から」など）にすると、1つしか出ていないときに「海外からは応援できない」と読めるため、サービス名で書く。
+    /// </summary>
+    private static (string Label, string Url, string? Qr, bool JapaneseSite)[] Links => new[]
     {
-        (L.T("日本から（OFUSE）"), "https://ofuse.me/c3ac3f49", (string?)"ofuse_qrcode.png"),
-        (L.T("海外から（Ko-fi）"), "", null), // アカウントができたら URL を入れる
+        (L.T("OFUSE で応援する"), "https://ofuse.me/c3ac3f49", (string?)"ofuse_qrcode.png", true),
+        (L.T("Ko-fi で応援する"), "", null, false), // アカウントができたら URL を入れる
     };
 
     public SupportWindow()
@@ -28,29 +32,38 @@ public partial class SupportWindow : Window
         InitializeComponent();
         Palette.ApplyTo(this);
         L.Apply(this);
-        foreach (var (label, url, qr) in Links)
+        foreach (var (label, url, qr, japaneseSite) in Links)
         {
             if (string.IsNullOrEmpty(url)) continue;
-            LinkPanel.Children.Add(LinkColumn(label, url, qr));
+            LinkPanel.Children.Add(LinkColumn(label, url, qr, japaneseSite && !L.IsJapanese));
         }
     }
 
-    private UIElement LinkColumn(string label, string url, string? qr)
+    private UIElement LinkColumn(string label, string url, string? qr, bool noteJapaneseSite)
     {
-        var column = new StackPanel { Margin = new Thickness(12, 0, 12, 0), MinWidth = 190 };
-        var button = new Button
-        {
-            Content = label,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            Style = (Style)FindResource("AccentButtonStyle"),
-        };
+        var column = new StackPanel { Margin = new Thickness(12, 0, 12, 0), MinWidth = 190, MaxWidth = 260 };
+        var button = new Button { Content = label, HorizontalAlignment = HorizontalAlignment.Stretch };
+        button.SetResourceReference(StyleProperty, "AccentButtonStyle");
         button.Click += (_, _) => Open(url);
         column.Children.Add(button);
+        if (noteJapaneseSite)
+            column.Children.Add(new TextBlock
+            {
+                Text = L.T("（日本のサービスです。ページは日本語で表示されます）"),
+                TextWrapping = TextWrapping.Wrap,
+                TextAlignment = TextAlignment.Center,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(0, 6, 0, 0),
+                Opacity = 0.7,
+            });
         if (qr != null)
         {
             try
             {
                 var image = new BitmapImage(new Uri($"pack://application:,,,/Assets/{qr}"));
+                var qrImage = new Image { Source = image, Width = 150, Height = 150 };
+                // 読み上げソフト向けの名前
+                AutomationProperties.SetName(qrImage, L.T("応援のページの QR コード"));
                 // QR コードは白地で読み取りやすくする（ダークの配色でも）
                 column.Children.Add(new Border
                 {
@@ -59,7 +72,7 @@ public partial class SupportWindow : Window
                     Padding = new Thickness(8),
                     Margin = new Thickness(0, 12, 0, 0),
                     HorizontalAlignment = HorizontalAlignment.Center,
-                    Child = new Image { Source = image, Width = 150, Height = 150 },
+                    Child = qrImage,
                 });
                 column.Children.Add(new TextBlock
                 {

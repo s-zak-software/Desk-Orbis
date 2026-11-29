@@ -46,7 +46,8 @@ UsePreviousAppDir=yes
 
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-MinVersion=10.0
+; .NET 10 が動く Windows 10 1607（14393）以降
+MinVersion=10.0.14393
 
 SetupIconFile=..\src\DeskOrbis\Assets\DeskOrbis.ico
 UninstallDisplayIcon={app}\{#AppExe}
@@ -123,7 +124,8 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
 ; サイレントでの更新（/SILENT・/VERYSILENT）では、終了させた常駐を自動で起動し直す
-Filename: "{app}\{#AppExe}"; Flags: nowait skipifnotsilent
+; 管理者として実行したインストーラーからでも、アプリは普段の権限で起動する（管理者で動くとエクスプローラーからのドロップを受け取れないため）
+Filename: "{app}\{#AppExe}"; Flags: nowait skipifnotsilent runasoriginaluser
 
 [UninstallDelete]
 Type: files; Name: "{app}\README.txt"
@@ -146,18 +148,41 @@ begin
   Result := FreshInstall;
 end;
 
-// 常駐中の Desk-Orbis を終了する（上書き・削除できるように）
-procedure StopRunningApp();
+function OpenEvent(DesiredAccess: Cardinal; InheritHandle: Integer; Name: String): THandle;
+  external 'OpenEventW@kernel32.dll stdcall';
+function SetEvent(Handle: THandle): Integer;
+  external 'SetEvent@kernel32.dll stdcall';
+function CloseHandle(Handle: THandle): Integer;
+  external 'CloseHandle@kernel32.dll stdcall';
+
+// 常駐中の Desk-Orbis を終了する（上書き・削除できるように）。
+// まずアプリに終了を頼み（通知領域のアイコンを片付け、設定画面の未保存の変更を確認させる）、終わらなければ強制終了する
+procedure StopRunningApp(Silent: Boolean);
 var
-  ResultCode: Integer;
+  ResultCode, Waited, Limit: Integer;
+  ExitEvent: THandle;
 begin
+  ExitEvent := OpenEvent($0002 { EVENT_MODIFY_STATE }, 0, 'Local\DeskOrbis.Exit');
+  if ExitEvent <> 0 then
+  begin
+    SetEvent(ExitEvent);
+    CloseHandle(ExitEvent);
+    // 対話式なら、未保存の確認に答える時間を取る
+    if Silent then Limit := 5000 else Limit := 60000;
+    Waited := 0;
+    while CheckForMutexes('Local\DeskOrbis.SingleInstance') and (Waited < Limit) do
+    begin
+      Sleep(200);
+      Waited := Waited + 200;
+    end;
+  end;
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM {#AppExe}', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Sleep(300);
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
-  StopRunningApp();
+  StopRunningApp(WizardSilent());
   Result := '';
 end;
 
@@ -178,7 +203,7 @@ procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   // 確認で「はい」を選んだ後（ファイルを消す直前）に終了させる
   if CurUninstallStep = usUninstall then
-    StopRunningApp();
+    StopRunningApp(UninstallSilent());
 
   if CurUninstallStep = usPostUninstall then
   begin

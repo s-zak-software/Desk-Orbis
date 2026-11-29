@@ -25,6 +25,8 @@ Copyright (c) 2026 s.zak.software. All rights reserved.
 3. ソースコードの公開について
    ソースコードは参照のために公開しているもので、
    オープンソースのライセンスで提供するものではありません。
+   GitHub の利用規約で認められる範囲の閲覧・フォーク（GitHub 上での複製）は
+   できますが、それを改変・再配布してよいという意味ではありません。
 
 4. 無保証
    本ソフトウェアは「現状のまま」提供され、明示・黙示を問わず、
@@ -58,7 +60,9 @@ the "Software") are reserved by the author (s.zak.software).
 
 3. About the published source code
    The source code is published for reference only. It is not provided
-   under an open source license.
+   under an open source license. Viewing and forking (copying on GitHub) as
+   permitted by the GitHub Terms of Service are allowed, but this does not
+   permit modifying or redistributing it.
 
 4. No warranty
    The Software is provided "as is", without warranty of any kind, express or implied.

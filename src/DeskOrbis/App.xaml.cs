@@ -128,8 +128,9 @@ public partial class App : Application
         else if (Array.Exists(e.Args, a => a.Equals("--menu", StringComparison.OrdinalIgnoreCase)))
             ShowMenu();
 
-        // 初めての起動: 案内を表示する（1回だけ）
-        if (!_settings.GuideShown && !quiet)
+        // 初めての起動: 案内を表示する（1回だけ）。インストール後に開かずに再起動して、最初の起動が自動起動になった場合も出す
+        // （出さないと、その後にスタートメニューから開いても2つ目の起動としてメニューが開くだけで、案内を見る機会がない）
+        if (!_settings.GuideShown)
         {
             var next = SettingsStore.Clone(_settings);
             next.GuideShown = true;
@@ -162,8 +163,13 @@ public partial class App : Application
 
     private SupportWindow? _support;
 
-    /// <summary>開発の応援の案内（通知領域の「開発を応援する...」と、初回の案内から）。</summary>
-    private void ShowSupport()
+    /// <summary>
+    /// 開発の応援の案内（通知領域の「開発を応援する...」、初回の案内、設定画面から）。開いていれば前に出すだけ（2枚開かない）。
+    /// 設定画面から開くときは、その上に出してタスクバーにボタンを増やさない。
+    /// </summary>
+    internal void ShowSupport() => ShowSupport(null);
+
+    internal void ShowSupport(Window? owner)
     {
         if (_support != null)
         {
@@ -172,6 +178,12 @@ public partial class App : Application
         }
         Palette.Apply(_settings);
         _support = new SupportWindow();
+        if (owner != null && owner.IsVisible)
+        {
+            _support.Owner = owner;
+            _support.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            _support.ShowInTaskbar = false;
+        }
         _support.Closed += (_, _) => _support = null;
         _support.Show();
         _support.Activate();
@@ -183,10 +195,14 @@ public partial class App : Application
 
     private const string ShowMenuEventName = @"Local\DeskOrbis.ShowMenu";
     private const string ShowSettingsEventName = @"Local\DeskOrbis.ShowSettings";
+    /// <summary>インストーラー（上書き更新・アンインストール）からの終了の依頼。強制終了の前に、通知領域のアイコンの片付けや未保存の確認をさせる。</summary>
+    private const string ExitEventName = @"Local\DeskOrbis.Exit";
     private EventWaitHandle? _showMenuEvent;
     private EventWaitHandle? _showSettingsEvent;
+    private EventWaitHandle? _exitEvent;
     private RegisteredWaitHandle? _showMenuWait;
     private RegisteredWaitHandle? _showSettingsWait;
+    private RegisteredWaitHandle? _exitWait;
 
     /// <summary>常駐している方へ「開いて」と知らせる。</summary>
     private static void SignalRunningInstance(string[] args)
@@ -214,6 +230,8 @@ public partial class App : Application
         _showSettingsEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowSettingsEventName);
         _showMenuWait = ThreadPool.RegisterWaitForSingleObject(_showMenuEvent, (_, _) => Dispatcher.BeginInvoke(ShowMenuFromOutside), null, Timeout.Infinite, false);
         _showSettingsWait = ThreadPool.RegisterWaitForSingleObject(_showSettingsEvent, (_, _) => Dispatcher.BeginInvoke(OpenSettings), null, Timeout.Infinite, false);
+        _exitEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ExitEventName);
+        _exitWait = ThreadPool.RegisterWaitForSingleObject(_exitEvent, (_, _) => Dispatcher.BeginInvoke(ExitApp), null, Timeout.Infinite, false);
     }
 
     /// <summary>外から開かれたとき: 設定画面を開いていればそちらを前に出し、そうでなければメニューを開く。</summary>
@@ -384,6 +402,7 @@ public partial class App : Application
         Palette.Apply(next);
         UiSounds.Prepare(next);
         RegisterHotkey();
+        ShowKnownUpdate();
         if (languageChanged) Dispatcher.BeginInvoke(OfferRestartForLanguage);
         return null;
     }
@@ -410,7 +429,7 @@ public partial class App : Application
     /// </summary>
     private void StartUpdateChecks()
     {
-        if (_updates.Available is { } known) _tray?.SetUpdate(known.LatestVersion, () => OpenUpdatePage(known.PageUrl));
+        ShowKnownUpdate();
         _updateTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(90) };
         _updateTimer.Tick += async (_, _) =>
         {
@@ -419,6 +438,13 @@ public partial class App : Application
             ShowUpdateResult(await _updates.CheckAsync(), manual: false);
         };
         _updateTimer.Start();
+    }
+
+    /// <summary>前に見つけた新しい版を通知領域のメニューに出す（確認をオフにしているときは出さない）。</summary>
+    private void ShowKnownUpdate()
+    {
+        if (_settings.CheckForUpdates && _updates.Available is { } known) _tray?.SetUpdate(known.LatestVersion, () => OpenUpdatePage(known.PageUrl));
+        else _tray?.SetUpdate(null, null);
     }
 
     /// <summary>設定画面の「今すぐ確認」。</summary>
@@ -590,6 +616,7 @@ public partial class App : Application
         _hotkey?.Unregister();
         _showMenuWait?.Unregister(null);
         _showSettingsWait?.Unregister(null);
+        _exitWait?.Unregister(null);
         _orbit?.ForceClose();
         _orbit = null;
         Shutdown();
@@ -603,6 +630,7 @@ public partial class App : Application
         _tray?.Dispose();
         _showMenuEvent?.Dispose();
         _showSettingsEvent?.Dispose();
+        _exitEvent?.Dispose();
         _singleInstance?.Dispose();
         base.OnExit(e);
     }

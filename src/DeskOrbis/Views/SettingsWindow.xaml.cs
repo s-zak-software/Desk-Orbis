@@ -73,6 +73,7 @@ public partial class SettingsWindow : Window
         InitializeComponent();
         Palette.ApplyTo(this);
         L.Apply(this);
+        System.Windows.Automation.AutomationProperties.SetName(SupportButton, L.T("開発を応援する"));
         _work = work;
         _apply = apply;
         _suspendHotkey = suspendHotkey;
@@ -1379,8 +1380,7 @@ public partial class SettingsWindow : Window
     private void Cancel_Click(object sender, RoutedEventArgs e) => Close();
 
     /// <summary>開発の応援の案内（この画面の上に出す）。</summary>
-    private void Support_Click(object sender, RoutedEventArgs e) =>
-        new SupportWindow { Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner }.ShowDialog();
+    private void Support_Click(object sender, RoutedEventArgs e) => ((App)Application.Current).ShowSupport(this);
 
     protected override void OnClosing(CancelEventArgs e)
     {

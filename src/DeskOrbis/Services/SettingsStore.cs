@@ -232,11 +232,30 @@ public sealed class SettingsStore
             if (!File.Exists(FilePath)) return null;
             var path = Path.Combine(DataDirectory, $"settings.before-{reason}-{DateTime.Now:yyyyMMdd-HHmmss}.json");
             File.Copy(FilePath, path, overwrite: true);
+            PruneBeforeCopies();
             return path;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return null;
+        }
+    }
+
+    /// <summary>「インポート・復元する前の設定」の控えは、新しいものから20個だけ残す（項目セットの削除などのたびに増え続けないように）。</summary>
+    private const int KeepBeforeCopies = 20;
+
+    private void PruneBeforeCopies()
+    {
+        try
+        {
+            foreach (var old in Directory.GetFiles(DataDirectory, "settings.before-*.json")
+                         .OrderByDescending(File.GetLastWriteTimeUtc)
+                         .Skip(KeepBeforeCopies))
+                File.Delete(old);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // 消せなくても控えが残るだけ
         }
     }
 
@@ -340,7 +359,7 @@ public sealed class SettingsStore
         if (unreadable)
         {
             SaveBlockedReason = UnreadableBlock;
-            var fallback = File.Exists(BackupPath) && TryRead(BackupPath, out var b, out _, out _) ? b! : DefaultSettings.Create();
+            var fallback = File.Exists(BackupPath) && TryRead(BackupPath, out var b, out _, out _) ? b! : ExistingUserDefaults();
             return new LoadResult(fallback,
                 L.F("設定ファイルを読み取れませんでした（ほかのアプリが使用中の可能性があります）。設定を守るため、変更の保存を止めています。少し待ってから、通知領域のアイコンの「設定を再読み込み」を選んでください。\n({0})", error));
         }
@@ -366,12 +385,23 @@ public sealed class SettingsStore
             return new LoadResult(backup!, L.F("設定ファイルを読み込めなかったため、バックアップから復元しました。\n({0})", error));
         }
 
-        var defaults = DefaultSettings.Create();
+        var defaults = ExistingUserDefaults();
         RewriteAfterCorruption(defaults, preserved);
         return new LoadResult(defaults,
             L.T("設定ファイルを読み込めなかったため、初期設定で起動しました。") + (L.IsJapanese ? "" : " ") +
             (preserved ? L.F("元のファイルは {0} に退避済みです。", Path.GetFileName(corrupt)) : L.T("元のファイルはそのまま残しています。")) +
             $"\n({error})");
+    }
+
+    /// <summary>
+    /// 読めない・壊れたときの代わりの初期設定。使っていた人なので、初回の案内は出さない
+    /// （保存が止まっていると「案内を出した」記録も残らず、直るまで毎回出てしまうため）。
+    /// </summary>
+    private static AppSettings ExistingUserDefaults()
+    {
+        var s = DefaultSettings.Create();
+        s.GuideShown = true;
+        return s;
     }
 
     /// <summary>

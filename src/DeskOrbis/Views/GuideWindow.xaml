@@ -30,8 +30,16 @@
             <Setter Property="LineHeight" Value="20" />
         </Style>
     </Window.Resources>
-    <Border Background="{Binding Source={x:Static v:Palette.DialogBackground}}" Padding="26,22">
-        <StackPanel>
+    <!-- 低い画面・長い言語でも下のボタンが画面の外に出ないよう、本文だけをスクロールできるようにする（高さの上限はコードで作業領域に合わせる） -->
+    <DockPanel Background="{Binding Source={x:Static v:Palette.DialogBackground}}">
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="26,0,26,22">
+            <Button Content="メニューを開いてみる" MinWidth="150" Click="OpenMenu_Click"
+                    Style="{DynamicResource AccentButtonStyle}" />
+            <Button Content="設定を開く" MinWidth="110" Margin="8,0,0,0" Click="OpenSettings_Click" />
+            <Button Content="閉じる" MinWidth="90" Margin="8,0,0,0" IsCancel="True" Click="Close_Click" />
+        </StackPanel>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+        <StackPanel Margin="26,22,26,20">
             <TextBlock Text="Desk-Orbis へようこそ" FontSize="22" FontWeight="SemiBold" />
             <TextBlock Style="{StaticResource Body}" Margin="0,6,0,0"
                        Text="アプリ・ファイル・フォルダ・URL を、円形のメニューから素早く開けるランチャーです。" />
@@ -74,13 +82,7 @@
 
             <TextBlock Style="{StaticResource Body}" Margin="0,18,0,0" Opacity="0.6"
                        Text="この案内は、通知領域のアイコンを右クリック →「使い方...」でいつでも見られます（応援は「開発を応援する...」から）。" />
-
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
-                <Button Content="メニューを開いてみる" MinWidth="150" Click="OpenMenu_Click"
-                        Style="{DynamicResource AccentButtonStyle}" />
-                <Button Content="設定を開く" MinWidth="110" Margin="8,0,0,0" Click="OpenSettings_Click" />
-                <Button Content="閉じる" MinWidth="90" Margin="8,0,0,0" IsCancel="True" Click="Close_Click" />
-            </StackPanel>
         </StackPanel>
-    </Border>
+        </ScrollViewer>
+    </DockPanel>
 </Window>

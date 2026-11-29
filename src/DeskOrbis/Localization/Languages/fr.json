@@ -472,12 +472,14 @@
  "開発を応援する": "Soutenir le développement",
  "Desk-Orbis の開発を応援していただけると励みになります。": "Votre soutien au développement de Desk-Orbis est un grand encouragement.",
  "（応援しなくても、すべての機能をお使いいただけます。応援による機能の追加やお礼の品はありません）": "(Toutes les fonctions restent disponibles, que vous souteniez le projet ou non. Le soutien ne débloque aucune fonction et ne donne droit à aucune contrepartie.)",
- "日本から（OFUSE）": "Depuis le Japon (OFUSE)",
- "海外から（Ko-fi）": "Hors du Japon (Ko-fi)",
  "スマートフォンで読み取れます": "Scannez avec votre smartphone",
  "ページを開けませんでした: {0}": "Impossible d’ouvrir la page : {0}",
  "開発を応援する...": "Soutenir le développement...",
  "開発の応援": "Soutien au développement",
  "Desk-Orbis は無料でお使いいただけます。開発を応援していただけると励みになります（応援しなくても、すべての機能をお使いいただけます）。": "Desk-Orbis est gratuit. Votre soutien à son développement est un grand encouragement (toutes les fonctions restent disponibles, que vous souteniez le projet ou non).",
- "応援する...": "Soutenir..."
+ "応援する...": "Soutenir...",
+ "OFUSE で応援する": "Soutenir via OFUSE",
+ "Ko-fi で応援する": "Soutenir via Ko-fi",
+ "（日本のサービスです。ページは日本語で表示されます）": "(Service japonais. La page s’affiche en japonais.)",
+ "応援のページの QR コード": "Code QR de la page de soutien"
 }

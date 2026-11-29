@@ -108,11 +108,12 @@ Launch apps, files, folders and URLs quickly from two rings that spread out from
   Japanese, English, Simplified Chinese, Traditional Chinese, Korean, German, French,
   Spanish, Portuguese (Brazil) and Vietnamese.
   Change it in Settings -> General -> "Language" (Desk-Orbis restarts to switch).
-  "Automatic" uses the language chosen during setup (or the Windows display language).
+  "Auto" uses the language chosen during setup (or the Windows display language).
 
 - Checking for new versions
   Once a day, Desk-Orbis asks GitHub (s-zak-software/Desk-Orbis) for the latest version number
   and notifies you if a new version is available (no usage information is sent).
+  If it cannot connect, it tries again later.
   Right-click the notification area icon -> "Download new version ..." to open the download page.
   You can turn this off or check now in Settings -> General -> "Updates".
 

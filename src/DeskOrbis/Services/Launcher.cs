@@ -47,6 +47,9 @@ public static class Launcher
                 if (!File.Exists(target))
                     return LaunchResult.Fail(L.F("ファイルが見つかりません: {0}", target));
                 psi.FileName = target;
+                // 作業フォルダはそのファイルのあるフォルダ（エクスプローラーで開いたときと同じ）。
+                // 指定しないと Desk-Orbis のフォルダになり、インストーラーなどがそこにログを書いてしまう
+                if (Path.GetDirectoryName(target) is { Length: > 0 } dir) psi.WorkingDirectory = dir;
                 break;
 
             case ItemType.App:

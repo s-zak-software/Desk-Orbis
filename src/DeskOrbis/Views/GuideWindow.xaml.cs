@@ -19,6 +19,8 @@ public partial class GuideWindow : Window
         InitializeComponent();
         Palette.ApplyTo(this);
         L.Apply(this);
+        // 画面の作業領域より高くならないように（超えた分は本文をスクロール）
+        MaxHeight = SystemParameters.WorkArea.Height;
         _openMenu = openMenu;
         _openSettings = openSettings;
         _openSupport = openSupport;

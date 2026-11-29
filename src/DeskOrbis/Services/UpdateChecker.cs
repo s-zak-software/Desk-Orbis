@@ -159,18 +159,20 @@ public sealed class UpdateChecker
         }
     }
 
-    /// <summary>"v0.2.0"・"0.2"・"Desk-Orbis 1.0.3" などから番号を読む。</summary>
+    /// <summary>
+    /// "v0.2.0"・"0.2"・"Desk-Orbis 1.0.3" などから番号を読む。番号の形（1〜4桁の数字を . でつないだもの）だけを受け付け、
+    /// "v1.1.0-beta"（試験版）や "release-2026-01" のような番号でないタグは読まない（誤って「新しい版がある」と知らせないように）。
+    /// </summary>
     public static bool TryParseVersion(string text, out Version version)
     {
         version = new Version(0, 0, 0);
         var s = text.Trim();
-        int start = s.IndexOfAny("0123456789".ToCharArray());
-        if (start < 0) return false;
-        int end = start;
-        while (end < s.Length && (char.IsDigit(s[end]) || s[end] == '.')) end++;
-        var digits = s[start..end].TrimEnd('.');
-        if (Version.TryParse(digits, out var v)) version = Normalize(v);
-        else if (int.TryParse(digits, out var major)) version = new Version(major, 0, 0, 0);
+        int space = s.LastIndexOf(' ');
+        if (space >= 0) s = s[(space + 1)..];
+        if (s.StartsWith('v') || s.StartsWith('V')) s = s[1..];
+        if (!System.Text.RegularExpressions.Regex.IsMatch(s, @"^\d+(\.\d+){0,3}$")) return false;
+        if (Version.TryParse(s, out var v)) version = Normalize(v);
+        else if (int.TryParse(s, out var major)) version = new Version(major, 0, 0, 0);
         else return false;
         return true;
     }

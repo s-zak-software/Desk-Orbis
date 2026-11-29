@@ -266,17 +266,18 @@
             </TabItem>
         </TabControl>
 
-        <DockPanel Grid.Row="1" Margin="0,14,0,0" LastChildFill="False">
-            <!-- 開発の応援（アイコンと文言は分ける。文言だけを訳す） -->
-            <Button x:Name="SupportButton" DockPanel.Dock="Left" Click="Support_Click">
+        <!-- Tab キーの順は見た目の左から（応援 → 保存 → キャンセル） -->
+        <DockPanel Grid.Row="1" Margin="0,14,0,0" LastChildFill="False" KeyboardNavigation.TabNavigation="Local">
+            <!-- 開発の応援（アイコンと文言は分ける。文言だけを訳す。読み上げ用の名前はコードで付ける） -->
+            <Button x:Name="SupportButton" DockPanel.Dock="Left" Click="Support_Click" TabIndex="0">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="&#xEB51;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" VerticalAlignment="Center"
                                Foreground="{Binding Source={x:Static v:Palette.Accent}}" Margin="0,0,8,0" />
                     <TextBlock Text="開発を応援する" VerticalAlignment="Center" />
                 </StackPanel>
             </Button>
-            <Button DockPanel.Dock="Right" Content="キャンセル" MinWidth="100" Margin="8,0,0,0" Click="Cancel_Click" />
-            <Button DockPanel.Dock="Right" Content="保存" MinWidth="100" Click="Save_Click"
+            <Button DockPanel.Dock="Right" Content="キャンセル" MinWidth="100" Margin="8,0,0,0" Click="Cancel_Click" TabIndex="2" />
+            <Button DockPanel.Dock="Right" Content="保存" MinWidth="100" Click="Save_Click" TabIndex="1"
                     Style="{DynamicResource AccentButtonStyle}" />
             <TextBlock DockPanel.Dock="Right" x:Name="StatusText" VerticalAlignment="Center" Margin="0,0,14,0" Opacity="0.7" />
         </DockPanel>

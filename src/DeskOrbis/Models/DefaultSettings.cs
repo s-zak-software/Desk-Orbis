@@ -70,7 +70,7 @@ public static class DefaultSettings
         parent = null;
 
         // Desk-Orbis の説明（インストール先に同梱している README）
-        Add("files", L.T("Desk-Orbis の説明"), ItemType.File, System.IO.Path.Combine(AppContext.BaseDirectory, "README.txt"));
+        Add("files", L.T("Desk-Orbis の説明"), ItemType.File, Portable(System.IO.Path.Combine(AppContext.BaseDirectory, "README.txt")));
 
         // フォルダは実際の場所を使う（ダウンロードなどを別のドライブへ移している PC でも開けるように）
         Add("folders", L.T("ドキュメント"), ItemType.Folder, Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments));
@@ -82,8 +82,33 @@ public static class DefaultSettings
         Add("folders", L.T("ミュージック"), ItemType.Folder, Environment.GetFolderPath(Environment.SpecialFolder.MyMusic));
         Add("folders", L.T("ユーザー"), ItemType.Folder, "%USERPROFILE%");
 
-        // 場所が取れなかったフォルダ（空のパス）は入れない
+        // 場所が取れなかったフォルダ（空のパス）は入れない。フォルダは %USERPROFILE% などからの形で保存する
+        // （設定を書き出して、別の PC・別のユーザーで読み込んでも開けるように）
         s.Items.RemoveAll(i => i.Type == ItemType.Folder && string.IsNullOrEmpty(i.Target));
+        foreach (var i in s.Items)
+            if (i.Type == ItemType.Folder) i.Target = Portable(i.Target);
+        // この PC に無いアプリ（ストアのペイント・Snipping Tool を削除した PC、企業向けの Windows など）は入れない
+        s.Items.RemoveAll(i => i.Type == ItemType.App
+                               && !i.Target.StartsWith(Services.CatalogApp.TargetPrefix, StringComparison.OrdinalIgnoreCase)
+                               && Services.IconProvider.ResolvePath(i.Target) == null);
         return s;
+    }
+
+    /// <summary>ユーザーのフォルダの下のパスを、%LOCALAPPDATA% / %USERPROFILE% からの形にする（起動・表示のときに展開される）。</summary>
+    private static string Portable(string path)
+    {
+        if (string.IsNullOrEmpty(path) || path.StartsWith('%')) return path;
+        foreach (var (variable, folder) in new[]
+                 {
+                     ("%LOCALAPPDATA%", Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)),
+                     ("%USERPROFILE%", Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)),
+                 })
+        {
+            if (string.IsNullOrEmpty(folder)) continue;
+            var root = folder.TrimEnd('\\');
+            if (path.Equals(root, StringComparison.OrdinalIgnoreCase)) return variable;
+            if (path.StartsWith(root + "\\", StringComparison.OrdinalIgnoreCase)) return variable + path[root.Length..];
+        }
+        return path;
     }
 }

@@ -94,8 +94,9 @@ public static class FolderBrowser
             }
             return (items, null);
         }
-        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or System.Security.SecurityException)
+        catch (Exception ex)
         {
+            // 読めない・不正なパス（空・使えない文字）など、どの理由でもリングには「開けない」と出す（メニューの処理を止めない）
             return (new List<LaunchItem>(), L.F("フォルダを開けません: {0}", ex.Message));
         }
     }

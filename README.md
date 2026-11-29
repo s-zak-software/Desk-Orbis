@@ -30,7 +30,7 @@
 
 ### プライバシー
 
-Desk-Orbis は、1日1回 GitHub に最新版の番号を問い合わせる以外に通信しません（設定でオフにできます）。
+Desk-Orbis は、1日1回 GitHub に最新版の番号を問い合わせる（つながらなかったときは時間をおいて問い合わせ直す）以外に通信しません（設定でオフにできます）。
 使い方などの情報は送りません。起動履歴は PC の中（`%APPDATA%\Desk-Orbis`）にだけ保存します。
 
 ### 開発の応援
@@ -46,11 +46,6 @@ Copyright (c) 2026 s.zak.software. All rights reserved.
 
 配布する実行ファイル・インストーラーは無償で使用できます。ソースコードは参照のために公開しているもので、
 オープンソースのライセンスではありません。改変・再配布・派生物の作成はできません。詳しくは [LICENSE.txt](LICENSE.txt) を参照してください。
-
-### ビルド
-
-- .NET 10 SDK、Inno Setup 6（`winget install JRSoftware.InnoSetup`）
-- `powershell -ExecutionPolicy Bypass -File build\publish.ps1` → `publish\` にインストーラーができます。
 
 ---
 
@@ -82,7 +77,7 @@ See [build/README.en.txt](build/README.en.txt) for details (the same file is ins
 
 ### Privacy
 
-Apart from asking GitHub for the latest version number once a day (you can turn this off), Desk-Orbis does not connect to the internet.
+Apart from asking GitHub for the latest version number once a day (retrying later if it cannot connect; you can turn this off), Desk-Orbis does not connect to the internet.
 No usage information is sent. Launch history is stored only on your PC (`%APPDATA%\Desk-Orbis`).
 
 ### Supporting development
@@ -98,8 +93,3 @@ Copyright (c) 2026 s.zak.software. All rights reserved.
 
 The distributed executable and installer are free to use. The source code is published for reference only and is not
 under an open source license; modification, redistribution and derivative works are not permitted. See [LICENSE.txt](LICENSE.txt).
-
-### Building
-
-- .NET 10 SDK, Inno Setup 6 (`winget install JRSoftware.InnoSetup`)
-- `powershell -ExecutionPolicy Bypass -File build\publish.ps1` → the installer is created in `publish\`.

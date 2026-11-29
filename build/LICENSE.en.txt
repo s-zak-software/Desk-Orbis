@@ -24,7 +24,9 @@ the "Software") are reserved by the author (s.zak.software).
 
 3. About the published source code
    The source code is published for reference only. It is not provided
-   under an open source license.
+   under an open source license. Viewing and forking (copying on GitHub) as
+   permitted by the GitHub Terms of Service are allowed, but this does not
+   permit modifying or redistributing it.
 
 4. No warranty
    The Software is provided "as is", without warranty of any kind, express or implied.

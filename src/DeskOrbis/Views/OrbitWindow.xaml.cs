@@ -338,7 +338,8 @@ public partial class OrbitWindow : Window
         // 直前に使っていたアプリの日本語入力の状態（画面中央の「A」「あ」が出ないよう引き継ぐ）
         var ime = IsOpen ? null : CaptureForegroundIme();
         // 定型文の貼り付け先（メニューを開く直前に使っていたアプリ）
-        if (!IsOpen) _pasteTarget = NativeMethods.GetForegroundWindow();
+        // 閉じる途中（透明にして隠すまで）に開き直したときは前面がまだメニュー自身なので、前の貼り付け先を使う
+        if (!IsOpen && NativeMethods.GetForegroundWindow() is var fg && fg != new WindowInteropHelper(this).Handle) _pasteTarget = fg;
         CancelPendingHide();
         _openGeneration++;
         _launching = false;
@@ -1930,6 +1931,8 @@ public partial class OrbitWindow : Window
     /// <summary>グループの直下の項目をまとめて起動する（右クリック「まとめて起動」、Shift+クリック、Shift+Enter）。</summary>
     private void LaunchGroup(LaunchItem group, FrameworkElement? source)
     {
+        // 起動中（演出中）は受け付けない（確認を出している間に先の起動が終わると、透明になったメニューが前面に残るため）
+        if (_launching || _effectPlaying) return;
         CancelHover();
         var items = GroupLaunchables(group);
         if (items.Count == 0)
@@ -2159,6 +2162,13 @@ public partial class OrbitWindow : Window
         }
         else if (_level == Level.Category && _items.Count > 0)
         {
+            // マウスで斜めのカテゴリを選んでいたら、近い上下左右へ回してから外周へ進む
+            // （斜めのままだと、次の矢印キーが外周を回さずに別のカテゴリを選んでしまうため。キー操作で選んだときと同じ形にそろえる）
+            if (_selected != null && !InGroupMode && !IsCardinal(TargetAngle(_selected)))
+            {
+                double angle = TargetAngle(_selected);
+                RotateInnerBy(NormalizeSigned(Math.Round(angle / 90, MidpointRounding.AwayFromZero) * 90 - angle));
+            }
             _level = Level.Item;
             RefreshFocus();
         }

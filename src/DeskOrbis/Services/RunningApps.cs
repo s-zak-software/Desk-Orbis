@@ -81,6 +81,8 @@ public sealed class RunningApps
     {
         if (string.IsNullOrWhiteSpace(target)) return null;
         var t = target.Trim();
+        // ネットワーク上のアプリは、サーバーに届かないとファイルの確認だけで長く止まるため、起動中の判定をしない
+        if (IconProvider.IsNetworkPath(t)) return null;
         if (t.StartsWith(CatalogApp.TargetPrefix, StringComparison.OrdinalIgnoreCase))
         {
             var rest = t[CatalogApp.TargetPrefix.Length..];
