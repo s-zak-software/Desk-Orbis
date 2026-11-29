@@ -40,7 +40,7 @@ public static class DefaultSettings
         Add("web", "Google", ItemType.Url, "https://www.google.com/");
         Add("web", "YouTube", ItemType.Url, "https://www.youtube.com/");
         Add("web", "GitHub", ItemType.Url, "https://github.com/");
-        Add("web", "Wikipedia", ItemType.Url, "https://ja.wikipedia.org/");
+        Add("web", "Wikipedia", ItemType.Url, WikipediaUrl(L.Current));
 
         Add("apps", L.T("メモ帳"), ItemType.App, "notepad.exe");
         Add("apps", L.T("電卓"), ItemType.App, "calc.exe");
@@ -68,4 +68,14 @@ public static class DefaultSettings
 
         return s;
     }
+
+    /// <summary>表示の言語に合わせた Wikipedia（中国語は簡体字・繁体字の表記を選ぶ）。</summary>
+    private static string WikipediaUrl(string language) => language switch
+    {
+        "zh-Hans" => "https://zh.wikipedia.org/zh-cn/",
+        "zh-Hant" => "https://zh.wikipedia.org/zh-tw/",
+        "pt-BR" => "https://pt.wikipedia.org/",
+        "ja" or "en" or "ko" or "de" or "fr" or "es" or "vi" => $"https://{language}.wikipedia.org/",
+        _ => "https://en.wikipedia.org/",
+    };
 }

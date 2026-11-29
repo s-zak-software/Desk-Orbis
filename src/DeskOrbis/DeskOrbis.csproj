@@ -18,7 +18,10 @@
     <Product>Desk-Orbis</Product>
     <!-- exe の「ファイルの説明」。通知のヘッダーなどに表示される -->
     <AssemblyTitle>Desk-Orbis</AssemblyTitle>
-    <Version>0.1.0</Version>
+    <Version>1.0.0</Version>
+    <Company>s.zak.software</Company>
+    <Authors>s.zak.software</Authors>
+    <Copyright>Copyright (c) 2026 s.zak.software. All rights reserved.</Copyright>
     <!-- WFO0003: WinForms向けDPI警告。WPFアプリなので manifest で設定するのが正 -->
     <!-- WPF0001: Fluent テーマ(ThemeMode)は試験的API扱い。設定画面で使用 -->
     <NoWarn>$(NoWarn);WFO0003;WPF0001</NoWarn>

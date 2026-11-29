@@ -29,7 +29,13 @@ AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
 AppPublisher=s.zak.software
+AppPublisherURL=https://github.com/s-zak-software/Desk-Orbis
+AppSupportURL=https://github.com/s-zak-software/Desk-Orbis/issues
+AppUpdatesURL=https://github.com/s-zak-software/Desk-Orbis/releases
+AppCopyright=Copyright (c) 2026 s.zak.software. All rights reserved.
 VersionInfoVersion={#AppVersion}
+VersionInfoCopyright=Copyright (c) 2026 s.zak.software. All rights reserved.
+; 使用許諾は [Languages] で言語ごとに指定する（日本語は日本語＋英語の LICENSE.txt、ほかは英語の条件）。同意しないとインストールできない
 
 ; ユーザーごとのインストール（管理者権限不要）。{autopf} は %LOCALAPPDATA%\Programs になる。
 PrivilegesRequired=lowest
@@ -58,16 +64,16 @@ OutputBaseFilename=Desk-Orbis-{#AppVersion}-setup
 [Languages]
 ; Name はアプリの言語のコード（Localization\L.cs の L.All。ハイフン・大文字小文字は区別しない）と対応させる
 ; 先頭の言語は、Windows の表示言語が一覧に無いときの既定になるので英語にする
-Name: "en"; MessagesFile: "compiler:Default.isl"
-Name: "ja"; MessagesFile: "compiler:Languages\Japanese.isl"
-Name: "zhhans"; MessagesFile: "Languages\ChineseSimplified.isl"
-Name: "zhhant"; MessagesFile: "Languages\ChineseTraditional.isl"
-Name: "ko"; MessagesFile: "compiler:Languages\Korean.isl"
-Name: "de"; MessagesFile: "compiler:Languages\German.isl"
-Name: "fr"; MessagesFile: "compiler:Languages\French.isl"
-Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"
-Name: "ptbr"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
-Name: "vi"; MessagesFile: "Languages\Vietnamese.isl"
+Name: "en"; MessagesFile: "compiler:Default.isl"; LicenseFile: "..\build\LICENSE.en.txt"
+Name: "ja"; MessagesFile: "compiler:Languages\Japanese.isl"; LicenseFile: "..\LICENSE.txt"
+Name: "zhhans"; MessagesFile: "Languages\ChineseSimplified.isl"; LicenseFile: "..\build\LICENSE.en.txt"
+Name: "zhhant"; MessagesFile: "Languages\ChineseTraditional.isl"; LicenseFile: "..\build\LICENSE.en.txt"
+Name: "ko"; MessagesFile: "compiler:Languages\Korean.isl"; LicenseFile: "..\build\LICENSE.en.txt"
+Name: "de"; MessagesFile: "compiler:Languages\German.isl"; LicenseFile: "..\build\LICENSE.en.txt"
+Name: "fr"; MessagesFile: "compiler:Languages\French.isl"; LicenseFile: "..\build\LICENSE.en.txt"
+Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"; LicenseFile: "..\build\LICENSE.en.txt"
+Name: "ptbr"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"; LicenseFile: "..\build\LICENSE.en.txt"
+Name: "vi"; MessagesFile: "Languages\Vietnamese.isl"; LicenseFile: "..\build\LICENSE.en.txt"
 
 [CustomMessages]
 ja.AutoStart=Windows の起動時に Desk-Orbis を起動する
@@ -100,6 +106,8 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Source: "{#AppExePath}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\build\README.txt"; DestDir: "{app}"; Flags: ignoreversion isreadme; Languages: ja
 Source: "..\build\README.en.txt"; DestDir: "{app}"; DestName: "README.txt"; Flags: ignoreversion isreadme; Languages: en zhhans zhhant ko de fr es ptbr vi
+Source: "..\LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\build\THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"
@@ -119,6 +127,8 @@ Filename: "{app}\{#AppExe}"; Flags: nowait skipifnotsilent
 
 [UninstallDelete]
 Type: files; Name: "{app}\README.txt"
+Type: files; Name: "{app}\LICENSE.txt"
+Type: files; Name: "{app}\THIRD-PARTY-NOTICES.txt"
 
 [Code]
 var

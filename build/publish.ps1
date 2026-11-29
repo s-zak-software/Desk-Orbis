@@ -8,6 +8,7 @@
   Output (publish\ is git-ignored):
     publish\Desk-Orbis-<ver>-setup.exe    installer (per-user, no admin rights)
     publish\standalone\DeskOrbis.exe      the app itself (self-contained single file, bundled by the installer)
+    publish\SHA256SUMS.txt                SHA-256 of the setup.exe (attach it to the GitHub release)
 
   Requires Inno Setup 6 (winget install JRSoftware.InnoSetup).
   -Install keeps the current autostart setting of this PC.
@@ -57,9 +58,16 @@ Write-Host 'building installer ...' -ForegroundColor Cyan
 if ($LASTEXITCODE -ne 0) { throw 'ISCC failed' }
 
 $setup = Join-Path $out "Desk-Orbis-$version-setup.exe"
+
+# 3. SHA-256 of the installer (attach it to the GitHub release so users can verify the download)
+$hash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant()
+$sums = Join-Path $out 'SHA256SUMS.txt'
+[IO.File]::WriteAllText($sums, "$hash  $(Split-Path -Leaf $setup)`n", (New-Object Text.UTF8Encoding $false))
+
 Write-Host ''
 Write-Host 'result:' -ForegroundColor Green
 '{0,10:N1} MB  {1}' -f ((Get-Item $setup).Length / 1MB), $setup.Substring($root.Length + 1)
+"   SHA-256  $hash"
 
 if ($Install) {
     # keep the current autostart choice of this PC

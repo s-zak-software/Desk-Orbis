@@ -1,0 +1,38 @@
+﻿Desk-Orbis
+Copyright (c) 2026 s.zak.software. All rights reserved.
+
+(These are the English license terms. The full terms, with the Japanese text, are in LICENSE.txt in the installation folder.)
+
+
+- License terms
+
+All copyrights and other rights in this software (Desk-Orbis, including the
+executable, the installer, the source code and the accompanying documents;
+the "Software") are reserved by the author (s.zak.software).
+
+1. Use
+   You may install and use the executable and installer distributed by the author
+   on your own PC free of charge, for personal or business use.
+
+2. Restrictions
+   Without the author's written permission, you may not:
+   * redistribute, sell or lend all or part of the Software
+     (including posting it on websites or bundling it with other software);
+   * modify the source code or distribute modified versions;
+   * create or distribute derivative works using all or part of the source code;
+   * remove or alter the copyright notice.
+
+3. About the published source code
+   The source code is published for reference only. It is not provided
+   under an open source license.
+
+4. No warranty
+   The Software is provided "as is", without warranty of any kind, express or implied.
+   To the extent permitted by law, the author is not liable for any damage arising
+   from the use of, or inability to use, the Software.
+
+5. Third-party software
+   The Software includes third-party software (such as .NET), which is subject to
+   its own license terms (see THIRD-PARTY-NOTICES.txt).
+
+6. If the Japanese and English terms differ, the Japanese terms prevail.

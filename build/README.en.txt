@@ -128,3 +128,9 @@ Launch apps, files, folders and URLs quickly from two rings that spread out from
   * A running Desk-Orbis is closed automatically.
   * The start-with-Windows registration is removed.
   * At the end you are asked whether to delete your settings (registered items and categories) too.
+
+- License
+  Copyright (c) 2026 s.zak.software. All rights reserved.
+  Free to use. Redistribution and modification are not permitted. See LICENSE.txt in the same folder,
+  and THIRD-PARTY-NOTICES.txt for the included third-party software (.NET).
+  https://github.com/s-zak-software/Desk-Orbis

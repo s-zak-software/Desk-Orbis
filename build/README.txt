@@ -130,3 +130,9 @@ Desk-Orbis
   ・常駐中の Desk-Orbis は自動で終了します。
   ・自動起動の登録も削除されます。
   ・最後に設定ファイル（登録した項目やカテゴリ）も削除するか確認します。
+
+■ ライセンス
+  Copyright (c) 2026 s.zak.software. All rights reserved.
+  無償で使用できます。再配布・改変はできません。詳しくは同じフォルダの LICENSE.txt を、
+  含まれている第三者のソフトウェア（.NET）については THIRD-PARTY-NOTICES.txt を参照してください。
+  https://github.com/s-zak-software/Desk-Orbis

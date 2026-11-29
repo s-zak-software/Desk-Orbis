@@ -1,0 +1,72 @@
+﻿Desk-Orbis
+Copyright (c) 2026 s.zak.software. All rights reserved.
+
+（English follows the Japanese text.）
+
+
+■ 使用許諾条件
+
+本ソフトウェア（Desk-Orbis。実行ファイル、インストーラー、ソースコード、
+付属の文書を含みます。以下「本ソフトウェア」）の著作権その他一切の権利は、
+著作者（s.zak.software）が保有します。
+
+1. 使用
+   著作者が配布する実行ファイルとインストーラーは、個人・業務を問わず、
+   無償でご自身の PC にインストールして使用できます。
+
+2. 禁止事項
+   著作者の書面による許可なく、次のことを行うことはできません。
+   ・本ソフトウェアの全部または一部を再配布・販売・貸与すること
+     （ウェブサイトなどへの転載や、他のソフトウェアへの同梱を含みます）
+   ・ソースコードを改変すること、改変したものを配布すること
+   ・ソースコードの全部または一部を使って、派生物を作成・配布すること
+   ・著作権表示を削除・変更すること
+
+3. ソースコードの公開について
+   ソースコードは参照のために公開しているもので、
+   オープンソースのライセンスで提供するものではありません。
+
+4. 無保証
+   本ソフトウェアは「現状のまま」提供され、明示・黙示を問わず、
+   いかなる保証もありません。法令で認められる範囲で、著作者は本ソフトウェアの
+   使用または使用できないことによって生じたいかなる損害についても責任を負いません。
+
+5. 第三者のソフトウェア
+   本ソフトウェアには、第三者のソフトウェア（.NET など）が含まれています。
+   それらには、それぞれのライセンスが適用されます（THIRD-PARTY-NOTICES.txt）。
+
+6. 日本語の条件と英語の条件とで内容が異なる場合は、日本語の条件が優先します。
+
+
+- License terms
+
+All copyrights and other rights in this software (Desk-Orbis, including the
+executable, the installer, the source code and the accompanying documents;
+the "Software") are reserved by the author (s.zak.software).
+
+1. Use
+   You may install and use the executable and installer distributed by the author
+   on your own PC free of charge, for personal or business use.
+
+2. Restrictions
+   Without the author's written permission, you may not:
+   * redistribute, sell or lend all or part of the Software
+     (including posting it on websites or bundling it with other software);
+   * modify the source code or distribute modified versions;
+   * create or distribute derivative works using all or part of the source code;
+   * remove or alter the copyright notice.
+
+3. About the published source code
+   The source code is published for reference only. It is not provided
+   under an open source license.
+
+4. No warranty
+   The Software is provided "as is", without warranty of any kind, express or implied.
+   To the extent permitted by law, the author is not liable for any damage arising
+   from the use of, or inability to use, the Software.
+
+5. Third-party software
+   The Software includes third-party software (such as .NET), which is subject to
+   its own license terms (see THIRD-PARTY-NOTICES.txt).
+
+6. If the Japanese and English terms differ, the Japanese terms prevail.
