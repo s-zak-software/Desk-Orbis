@@ -254,6 +254,8 @@ public partial class OrbitWindow : Window
     private readonly Action _openSettings;
     private readonly HistoryStore _history;
     private readonly AppCatalog _apps;
+    private readonly RunningApps _running = new();
+    private static readonly SolidColorBrush RunningDot = MakeBrush("#FF8CCBFF");
     /// <summary>メニューが閉じているときの知らせ（通知領域の通知）。</summary>
     private readonly Action<string> _notify;
     private const int MaxAppResults = 20;
@@ -318,6 +320,8 @@ public partial class OrbitWindow : Window
     public void Open()
     {
         FolderBrowser.ClearCache();
+        if (_getSettings().SwitchToRunning) _running.Refresh();
+        else _running.Clear();
         // 直前に使っていたアプリの日本語入力の状態（画面中央の「A」「あ」が出ないよう引き継ぐ）
         var ime = IsOpen ? null : CaptureForegroundIme();
         CancelPendingHide();
@@ -880,10 +884,12 @@ public partial class OrbitWindow : Window
                 {
                     icon = _icons.Get(target);
                 }
-                shell.Child = icon != null ? IconImage(icon) : ItemGlyph(target.Type);
-                shell.ToolTip = item.Type == ItemType.Link
+                bool running = _running.IsRunning(target);
+                shell.Child = WithRunningDot(icon != null ? IconImage(icon) : ItemGlyph(target.Type), running, 4);
+                if (running) shell.Tag = RunningTag;
+                shell.ToolTip = (running ? "（起動中: クリックでウィンドウに切り替え）\n" : "") + (item.Type == ItemType.Link
                     ? $"{name}\n{target.Target}\n（リンク元: {ItemTree.LocationLabel(settings, target)}）"
-                    : $"{name}\n{target.Target}";
+                    : $"{name}\n{target.Target}");
             }
 
             var label = new TextBlock
@@ -928,6 +934,21 @@ public partial class OrbitWindow : Window
     /// <summary>軌跡バーのアイコン: グループはそのアイコン、フォルダはフォルダのアイコン。</summary>
     private static string TrailGlyph(LaunchItem item) =>
         item.Type == ItemType.Group ? (string.IsNullOrEmpty(item.Icon) ? ItemTree.GroupGlyph : item.Icon!) : "";
+
+    private const string RunningTag = "running";
+
+    /// <summary>起動中のアプリの印（アイコンの下の小さな点。タスクバーと同じ考え方）。</summary>
+    private static UIElement WithRunningDot(UIElement content, bool running, double bottom)
+    {
+        if (!running) return content;
+        var dot = new Ellipse
+        {
+            Width = 6, Height = 6, Fill = RunningDot, IsHitTestVisible = false,
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom,
+            Margin = new Thickness(0, 0, 0, bottom),
+        };
+        return new Grid { Children = { content, dot } };
+    }
 
     private static TextBlock GroupGlyphElement(string? glyph) => new()
     {
@@ -1113,7 +1134,8 @@ public partial class OrbitWindow : Window
                 MaxWidth = CategoryRadius * 2 - 10,
             };
             var shell = CreateShell(CategoryRadius);
-            shell.Child = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { iconElement, label } };
+            bool innerRunning = !isGroup && _running.IsRunning(resolved!);
+            shell.Child = WithRunningDot(new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { iconElement, label } }, innerRunning, 2);
             shell.ToolTip = isGroup ? $"{name}（グループ）" : $"{name}\n{resolved!.Target}";
 
             var node = new ItemNode
@@ -1607,7 +1629,7 @@ public partial class OrbitWindow : Window
     {
         var icon = await _icons.GetAsync(item);
         // 取得中にカテゴリが切り替わっていたら（リングから外れていたら）何もしない
-        if (icon != null && shell.Parent != null) shell.Child = IconImage(icon);
+        if (icon != null && shell.Parent != null) shell.Child = WithRunningDot(IconImage(icon), Equals(shell.Tag, RunningTag), 4);
     }
 
     private bool _launching;
@@ -1619,7 +1641,8 @@ public partial class OrbitWindow : Window
     /// 時間がかかっているときは「確認しています…」を表示する。
     /// </summary>
     /// <param name="source">演出の起点にする要素（選んだ項目のアイコンなど）。</param>
-    private void RunItem(LaunchItem item, FrameworkElement? source = null) => RunItems(new[] { item }, source);
+    private void RunItem(LaunchItem item, FrameworkElement? source = null, bool forceNew = false) =>
+        RunItems(new[] { item }, source, forceNew: forceNew);
 
     /// <summary>まとめて起動するとき、次の項目を起動するまでの間隔（一度に立ち上がって重くならないように）。</summary>
     private const int GroupLaunchIntervalMs = 150;
@@ -1629,23 +1652,42 @@ public partial class OrbitWindow : Window
     /// すべて起動できたら演出の後にメニューを閉じ、起動できなかった項目があればメニューに残して知らせる。
     /// </summary>
     /// <param name="progressText">時間がかかっているときに表示する文（null なら「確認しています…」）。</param>
-    private async void RunItems(IReadOnlyList<LaunchItem> items, FrameworkElement? source, string? progressText = null)
+    /// <param name="forceNew">起動中でも新しく起動する（右クリックの「新しく起動」）。</param>
+    private async void RunItems(IReadOnlyList<LaunchItem> items, FrameworkElement? source, string? progressText = null, bool forceNew = false)
     {
         if (_launching || items.Count == 0) return;
         _launching = true;
         int generation = _openGeneration;
         var slow = StartSlowNotice(progressText);
         var clock = Stopwatch.StartNew();
+
+        // 起動中のアプリ: 1件ならそのウィンドウへ切り替える。まとめて起動では、起動中のものは起動し直さない
+        var already = new List<(LaunchItem Item, LaunchResult Result)>();
+        var toLaunch = items;
+        if (!forceNew && _getSettings().SwitchToRunning)
+        {
+            if (items.Count == 1 && _running.WindowOf(items[0]) is var hwnd && hwnd != IntPtr.Zero && RunningApps.Activate(hwnd))
+            {
+                already.Add((items[0], LaunchResult.Ok));
+                toLaunch = Array.Empty<LaunchItem>();
+            }
+            else if (items.Count > 1)
+            {
+                already.AddRange(items.Where(_running.IsRunning).Select(i => (i, LaunchResult.Ok)));
+                toLaunch = items.Where(i => !_running.IsRunning(i)).ToList();
+            }
+        }
+
         // 起動と同時に演出を始める（アプリが立ち上がるまでの時間を延ばさない）
         var effect = StartLaunchEffect(source);
         try
         {
             var launch = Task.Run(() =>
             {
-                var list = new List<(LaunchItem Item, LaunchResult Result)>();
-                foreach (var item in items)
+                var list = new List<(LaunchItem Item, LaunchResult Result)>(already);
+                foreach (var item in toLaunch)
                 {
-                    if (list.Count > 0) System.Threading.Thread.Sleep(GroupLaunchIntervalMs);
+                    if (list.Count > already.Count) System.Threading.Thread.Sleep(GroupLaunchIntervalMs);
                     list.Add((item, Launcher.Launch(item)));
                 }
                 return list;
@@ -2303,7 +2345,8 @@ public partial class OrbitWindow : Window
                 var target = node.Resolved!;
                 bool isLink = it.Type == ItemType.Link;
                 ShowContextMenu(
-                    ("\uE768", "起動", () => RunItem(target, node.Shell), true),
+                    ("\uE768", _running.IsRunning(target) && _getSettings().SwitchToRunning ? "ウィンドウに切り替え" : "起動", () => RunItem(target, node.Shell), true),
+                    ("\uE8A7", "新しく起動", () => RunItem(target, node.Shell, forceNew: true), _running.IsRunning(target) && _getSettings().SwitchToRunning),
                     ("\uE70F", isLink ? "リンク元を編集..." : "編集...", () => EditItem(target), true),
                     ("\uE838", "対象の場所を開く", () => OpenLocation(target), target.Type != ItemType.Url),
                     ("\uE71B", "ほかの場所にリンク...", () => LinkElsewhere(target), true),

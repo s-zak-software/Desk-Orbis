@@ -35,6 +35,9 @@ public sealed class AppSettings
     /// <summary>フォルダの項目にマウスを乗せる（または進む）と、中身をリングに並べる（新しい順に上限件数まで）。</summary>
     public bool BrowseFolders { get; set; } = true;
 
+    /// <summary>起動中のアプリに印を付け、クリックで新しく起動せずにそのウィンドウへ切り替える。</summary>
+    public bool SwitchToRunning { get; set; } = true;
+
     /// <summary>円（背景）の色 "#RRGGBB"。</summary>
     public string DiscColor { get; set; } = AppearancePresets.DefaultDiscColor;
 
