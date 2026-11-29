@@ -3,3 +3,7 @@ obj/
 .vs/
 *.user
 publish/
+
+# 公開しない資料（設計資料・作業メモ・受け入れ確認の記録）。手元にだけ置く
+/docs/*
+!/docs/release-notes/
