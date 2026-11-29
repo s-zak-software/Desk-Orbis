@@ -66,7 +66,8 @@ public partial class SettingsWindow : Window
 
     public SettingsWindow(AppSettings work, string settingsPath,
         Func<AppSettings, string?> apply, Action suspendHotkey, Action resumeHotkey, HistoryStore history,
-        Func<AppSettings, (bool Ok, string Message)> import, Action reopen)
+        Func<AppSettings, (bool Ok, string Message)> import, Action reopen,
+        Func<System.Threading.Tasks.Task<UpdateResult>>? checkUpdates = null, Action<string?>? openUpdatePage = null)
     {
         InitializeComponent();
         Palette.ApplyTo(this);
@@ -77,6 +78,8 @@ public partial class SettingsWindow : Window
         _history = history;
         _import = import;
         _reopen = reopen;
+        _checkUpdates = checkUpdates;
+        _openUpdatePage = openUpdatePage;
 
         _loading = true;
         LoadSlots();
@@ -89,6 +92,10 @@ public partial class SettingsWindow : Window
         HoverDelaySlider.Value = Math.Clamp(work.HoverDelayMs, 0, 500);
         UpdateHoverDelayUi();
         SettingsPathText.Text = settingsPath;
+        CurrentVersionText.Text = $"今のバージョン: {UpdateChecker.CurrentText}";
+        UpdateCheck.IsChecked = work.CheckForUpdates;
+        UpdateCheck.Click += (_, _) => MarkDirty();
+        CheckUpdateButton.IsEnabled = checkUpdates != null;
         HistoryCheck.IsChecked = work.HistoryEnabled;
         ShowRecentCheck.IsChecked = work.ShowRecent;
         ShowFrequentCheck.IsChecked = work.ShowFrequentOnHome;
@@ -912,6 +919,43 @@ public partial class SettingsWindow : Window
         MarkDirty();
     }
 
+    // ---------------- 更新 ----------------
+
+    private readonly Func<System.Threading.Tasks.Task<UpdateResult>>? _checkUpdates;
+    private readonly Action<string?>? _openUpdatePage;
+    private string? _updatePage;
+
+    private async void CheckUpdate_Click(object sender, RoutedEventArgs e)
+    {
+        if (_checkUpdates == null) return;
+        CheckUpdateButton.IsEnabled = false;
+        OpenUpdatePageButton.Visibility = Visibility.Collapsed;
+        UpdateResultText.Foreground = DefaultTextBrush();
+        UpdateResultText.Text = "確認しています...";
+        var result = await _checkUpdates();
+        CheckUpdateButton.IsEnabled = true;
+        _updatePage = result.PageUrl;
+        switch (result.Status)
+        {
+            case UpdateStatus.Available:
+                UpdateResultText.Text = $"新しいバージョン {result.LatestVersion} があります。";
+                OpenUpdatePageButton.Visibility = Visibility.Visible;
+                break;
+            case UpdateStatus.UpToDate:
+                UpdateResultText.Text = "最新のバージョンです。";
+                break;
+            case UpdateStatus.NoRelease:
+                UpdateResultText.Text = "公開されているバージョンはまだありません。";
+                break;
+            default:
+                UpdateResultText.Foreground = Palette.DialogError;
+                UpdateResultText.Text = $"確認できませんでした（{result.Error}）。インターネットにつながっているか確かめてください。";
+                break;
+        }
+    }
+
+    private void OpenUpdatePage_Click(object sender, RoutedEventArgs e) => _openUpdatePage?.Invoke(_updatePage);
+
     // ---------------- 操作音 ----------------
 
     /// <summary>初期表示が終わったか（それまでの選択変更では音を鳴らさない）。</summary>
@@ -1157,6 +1201,7 @@ public partial class SettingsWindow : Window
         }
         else next.Sounds = false; // 「なし」でも、前に選んでいた種類は残す
         next.SoundVolume = (int)SoundVolumeSlider.Value;
+        next.CheckForUpdates = UpdateCheck.IsChecked == true;
         next.SoundOnOpen = SoundOnOpenCheck.IsChecked == true;
         next.SoundOnRotate = SoundOnRotateCheck.IsChecked == true;
         next.SoundOnLaunch = SoundOnLaunchCheck.IsChecked == true;

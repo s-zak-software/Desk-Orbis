@@ -59,6 +59,9 @@ public sealed class AppSettings
     /// <summary>メニューの大きさ（%）。80〜130。</summary>
     public int MenuScale { get; set; } = 100;
 
+    /// <summary>新しいバージョンを自動で確認する（1日1回、GitHub に最新版の番号を問い合わせる）。</summary>
+    public bool CheckForUpdates { get; set; } = true;
+
     /// <summary>操作音（メニューを開く・起動する）。</summary>
     public bool Sounds { get; set; }
 

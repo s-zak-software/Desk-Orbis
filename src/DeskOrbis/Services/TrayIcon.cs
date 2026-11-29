@@ -17,11 +17,23 @@ public sealed record ItemSetActions(
 public sealed class TrayIcon : IDisposable
 {
     private readonly Forms.NotifyIcon _icon;
+    private readonly Forms.ToolStripMenuItem _updateItem;
+    private readonly Forms.ToolStripSeparator _updateSeparator;
+    private Action? _openUpdate;
+    /// <summary>今出している通知をクリックしたときの動作（新しいバージョンの通知など）。</summary>
+    private Action? _balloonClick;
 
     public TrayIcon(Action show, Action openSettings, Action openSettingsFile, Action reload, Action exit, Action showGuide,
         ItemSetActions itemSets)
     {
         var menu = new Forms.ContextMenuStrip();
+        // 新しいバージョンがあるときだけ、いちばん上に出す
+        _updateItem = new Forms.ToolStripMenuItem("新しいバージョン") { Visible = false };
+        _updateItem.Font = new Drawing.Font(_updateItem.Font, Drawing.FontStyle.Bold);
+        _updateItem.Click += (_, _) => _openUpdate?.Invoke();
+        _updateSeparator = new Forms.ToolStripSeparator { Visible = false };
+        menu.Items.Add(_updateItem);
+        menu.Items.Add(_updateSeparator);
         menu.Items.Add("メニューを表示", null, (_, _) => show());
         menu.Items.Add("設定...", null, (_, _) => openSettings());
         menu.Items.Add("使い方...", null, (_, _) => showGuide());
@@ -70,6 +82,12 @@ public sealed class TrayIcon : IDisposable
         {
             if (e.Button == Forms.MouseButtons.Left) show();
         };
+        _icon.BalloonTipClicked += (_, _) =>
+        {
+            var action = _balloonClick;
+            _balloonClick = null;
+            action?.Invoke();
+        };
     }
 
     /// <summary>項目セットのサブメニュー: セットの一覧（使っているものに印）と、作成・名前の変更・削除。</summary>
@@ -115,6 +133,16 @@ public sealed class TrayIcon : IDisposable
 
     private static Drawing.Icon LoadTrayIcon() => LoadAppIcon(16) ?? Drawing.SystemIcons.Application;
 
+    /// <summary>新しいバージョンがあれば、メニューのいちばん上に「ダウンロード」を出す（null で消す）。</summary>
+    public void SetUpdate(string? version, Action? open)
+    {
+        _openUpdate = open;
+        bool show = version != null && open != null;
+        _updateItem.Text = show ? $"新しいバージョン {version} をダウンロード..." : "新しいバージョン";
+        _updateItem.Visible = show;
+        _updateSeparator.Visible = show;
+    }
+
     public void SetToolTip(string text) => _icon.Text = text.Length > 63 ? text[..63] : text;
 
     /// <summary>
@@ -122,8 +150,9 @@ public sealed class TrayIcon : IDisposable
     /// WinForms の NotifyIcon はアイコン指定の通知に対応していないため、Shell_NotifyIcon を直接呼ぶ。
     /// 失敗した場合は標準の方法で表示する。
     /// </summary>
-    public void ShowBalloon(string text, bool warning = false)
+    public void ShowBalloon(string text, bool warning = false, Action? onClick = null)
     {
+        _balloonClick = onClick;
         if (TryShowNativeBalloon(text, warning)) return;
         _icon.ShowBalloonTip(4000, "Desk-Orbis", text, warning ? Forms.ToolTipIcon.Warning : Forms.ToolTipIcon.None);
     }

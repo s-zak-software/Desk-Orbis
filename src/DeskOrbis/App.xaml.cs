@@ -16,6 +16,8 @@ public partial class App : Application
     private Mutex? _singleInstance;
     private SettingsStore _store = null!;
     private AppSettings _settings = null!;
+    private readonly UpdateChecker _updates = new();
+    private DispatcherTimer? _updateTimer;
     private IconProvider _icons = null!;
     private HistoryStore _history = null!;
     private readonly AppCatalog _apps = new();
@@ -82,6 +84,7 @@ public partial class App : Application
         _hotkey.Pressed += ToggleMenu;
 
         var hotkeyMessage = RegisterHotkey();
+        StartUpdateChecks();
         AutoStart.RefreshPathIfRegistered();
         ListenForOtherInstances();
 
@@ -232,7 +235,9 @@ public partial class App : Application
             resumeHotkey: () => RegisterHotkey(),
             history: _history,
             import: ImportSettings,
-            reopen: () => Dispatcher.BeginInvoke(OpenSettings));
+            reopen: () => Dispatcher.BeginInvoke(OpenSettings),
+            checkUpdates: CheckUpdatesNowAsync,
+            openUpdatePage: OpenUpdatePage);
         _settingsWindow.Closed += (_, _) => _settingsWindow = null;
         _settingsWindow.Show();
         _settingsWindow.Activate();
@@ -309,6 +314,65 @@ public partial class App : Application
         catch (Exception ex)
         {
             _tray?.ShowBalloon($"設定ファイルを開けませんでした: {ex.Message}", warning: true);
+        }
+    }
+
+    // =====================================================================
+    // 新しいバージョンの確認
+    // =====================================================================
+
+    /// <summary>
+    /// 自動確認: 起動の1分半後（起動を遅くしないように）と、その後1時間ごとに「前回から1日たったか」を見て、たっていれば確認する。
+    /// 前に見つけた新しい版があれば、通知領域のメニューにすぐ出す。
+    /// </summary>
+    private void StartUpdateChecks()
+    {
+        if (_updates.Available is { } known) _tray?.SetUpdate(known.LatestVersion, () => OpenUpdatePage(known.PageUrl));
+        _updateTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(90) };
+        _updateTimer.Tick += async (_, _) =>
+        {
+            _updateTimer.Interval = TimeSpan.FromHours(1);
+            if (!_settings.CheckForUpdates || _exiting || !_updates.IsDue()) return;
+            ShowUpdateResult(await _updates.CheckAsync(), manual: false);
+        };
+        _updateTimer.Start();
+    }
+
+    /// <summary>設定画面の「今すぐ確認」。</summary>
+    private async System.Threading.Tasks.Task<UpdateResult> CheckUpdatesNowAsync()
+    {
+        var result = await _updates.CheckAsync();
+        ShowUpdateResult(result, manual: true);
+        return result;
+    }
+
+    /// <summary>結果を通知領域に反映する。新しい版は、自動確認では同じ版を1回だけ通知する（毎日知らせない）。</summary>
+    private void ShowUpdateResult(UpdateResult result, bool manual)
+    {
+        if (_tray == null) return;
+        if (result.Status == UpdateStatus.Available)
+        {
+            _tray.SetUpdate(result.LatestVersion, () => OpenUpdatePage(result.PageUrl));
+            if (!manual && _updates.MarkNotified(result.LatestVersion!))
+                _tray.ShowBalloon(
+                    $"新しいバージョン {result.LatestVersion} が公開されています（今は {UpdateChecker.CurrentText}）。\nここをクリックするとダウンロードページを開きます。",
+                    onClick: () => OpenUpdatePage(result.PageUrl));
+        }
+        else if (result.Status is UpdateStatus.UpToDate or UpdateStatus.NoRelease)
+        {
+            _tray.SetUpdate(null, null);
+        }
+    }
+
+    private void OpenUpdatePage(string? url)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(url ?? UpdateChecker.ReleasesPage) { UseShellExecute = true })?.Dispose();
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            _tray?.ShowBalloon($"ダウンロードページを開けませんでした: {ex.Message}", warning: true);
         }
     }
 
