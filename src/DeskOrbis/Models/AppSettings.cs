@@ -50,6 +50,12 @@ public sealed class AppSettings
     /// <summary>星のきらめき（円を宇宙に見立てた演出）。</summary>
     public bool StarEffect { get; set; } = true;
 
+    /// <summary>メニューの大きさ（%）。80〜130。</summary>
+    public int MenuScale { get; set; } = 100;
+
+    /// <summary>操作音（メニューを開く・起動する）。</summary>
+    public bool Sounds { get; set; }
+
     /// <summary>項目を起動するときの演出。</summary>
     public LaunchEffect LaunchEffect { get; set; } = LaunchEffect.ShootingStar;
 

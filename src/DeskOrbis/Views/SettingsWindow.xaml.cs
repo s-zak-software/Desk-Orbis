@@ -99,6 +99,9 @@ public partial class SettingsWindow : Window
         BuildDiscColorPresets();
         DiscColorBox.Text = AppearancePresets.Normalize(work.DiscColor) ?? AppearancePresets.DefaultDiscColor;
         DiscOpacitySlider.Value = Math.Clamp(work.DiscOpacity, 50, 100);
+        MenuScaleSlider.Value = Math.Clamp(work.MenuScale, 80, 130);
+        MenuScaleText.Text = $"{(int)MenuScaleSlider.Value} %";
+        SoundsCheck.IsChecked = work.Sounds;
         StarCheck.IsChecked = work.StarEffect;
         foreach (var (effect, label) in new[]
         {
@@ -129,6 +132,7 @@ public partial class SettingsWindow : Window
         BrowseFoldersCheck.Click += (_, _) => MarkDirty();
         SwitchRunningCheck.Click += (_, _) => MarkDirty();
         StarCheck.Click += (_, _) => MarkDirty();
+        SoundsCheck.Click += (_, _) => { MarkDirty(); if (SoundsCheck.IsChecked == true) UiSounds.PlayOpen(); }; // オンにしたら試しに鳴らす
         HoverCheck.Click += (_, _) => { UpdateHoverDelayUi(); MarkDirty(); };
         UpdateItemButtons();
     }
@@ -886,6 +890,13 @@ public partial class SettingsWindow : Window
         MarkDirty();
     }
 
+    private void MenuScaleSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (MenuScaleText == null) return; // InitializeComponent 中
+        MenuScaleText.Text = $"{(int)MenuScaleSlider.Value} %";
+        MarkDirty();
+    }
+
     private void DiscOpacitySlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (DiscOpacityText == null) return; // InitializeComponent 中
@@ -1004,6 +1015,8 @@ public partial class SettingsWindow : Window
         next.SwitchToRunning = SwitchRunningCheck.IsChecked == true;
         next.DiscColor = AppearancePresets.Normalize(DiscColorBox.Text) ?? _work.DiscColor;
         next.DiscOpacity = (int)DiscOpacitySlider.Value;
+        next.MenuScale = (int)MenuScaleSlider.Value;
+        next.Sounds = SoundsCheck.IsChecked == true;
         next.StarEffect = StarCheck.IsChecked == true;
         if (LaunchEffectBox.SelectedItem is ComboBoxItem { Tag: LaunchEffect launchEffect }) next.LaunchEffect = launchEffect;
         next.Categories = categories.OrderBy(c => c.Slot).Select(c => new Category

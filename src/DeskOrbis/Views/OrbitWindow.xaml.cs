@@ -352,6 +352,7 @@ public partial class OrbitWindow : Window
         SetNow(_discScale, ScaleTransform.ScaleYProperty, HomeDiscScale);
         UpdateHub();
 
+        ApplyMenuScale();
         SetNow(Root, OpacityProperty, 0);
         Root.IsHitTestVisible = true;
         Show();
@@ -372,6 +373,7 @@ public partial class OrbitWindow : Window
 
         StartSpokeFlow();
         ApplyAppearance();
+        if (_getSettings().Sounds) UiSounds.PlayOpen();
         if (AnimationEnabled)
         {
             Animate(Root, OpacityProperty, 0, 1);
@@ -472,7 +474,7 @@ public partial class OrbitWindow : Window
         if (NativeMethods.GetDpiForMonitor(monitor, NativeMethods.MDT_EFFECTIVE_DPI, out var dpiX, out _) == 0 && dpiX > 0)
             scale = dpiX / 96.0;
 
-        int size = (int)Math.Round(WindowSize * scale);
+        int size = (int)Math.Round(WindowSize * MenuScale * scale);
         int x = (work.Left + work.Right) / 2 - size / 2;
         int y = (work.Top + work.Bottom) / 2 - size / 2;
         x = Math.Clamp(x, work.Left, Math.Max(work.Left, work.Right - size));
@@ -480,6 +482,22 @@ public partial class OrbitWindow : Window
 
         NativeMethods.SetWindowPos(hwnd, NativeMethods.HWND_TOPMOST, x, y, size, size, NativeMethods.SWP_NOACTIVATE);
         return new NativeMethods.POINT { X = x + size / 2, Y = y + size / 2 };
+    }
+
+    /// <summary>設定の「メニューの大きさ」（0.8〜1.3）。</summary>
+    private double MenuScale => Math.Clamp(_getSettings().MenuScale, 80, 130) / 100.0;
+
+    /// <summary>
+    /// メニューの大きさを反映する: ウィンドウの大きさと、中身（Root）の表示倍率を同じ割合にする。
+    /// 配置やマウス位置の計算は中身の座標（倍率前の 640×640）で行うので、倍率を変えても操作は変わらない。
+    /// </summary>
+    private void ApplyMenuScale()
+    {
+        double s = MenuScale;
+        Width = WindowSize * s;
+        Height = WindowSize * s;
+        if (Root.LayoutTransform is ScaleTransform current && Math.Abs(current.ScaleX - s) < 0.001) return;
+        Root.LayoutTransform = Math.Abs(s - 1) < 0.001 ? Transform.Identity : new ScaleTransform(s, s);
     }
 
     private Point CursorInWindow()
@@ -1754,6 +1772,7 @@ public partial class OrbitWindow : Window
 
         // 起動と同時に演出を始める（アプリが立ち上がるまでの時間を延ばさない）
         var effect = StartLaunchEffect(source);
+        if (_getSettings().Sounds) UiSounds.PlayLaunch();
         try
         {
             var launch = Task.Run(() =>
