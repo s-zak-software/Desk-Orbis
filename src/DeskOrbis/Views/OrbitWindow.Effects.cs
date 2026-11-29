@@ -103,7 +103,8 @@ public partial class OrbitWindow
     {
         _effectPlaying = false;
         ClearFx(restore: true);
-        SetNow(Root, OpacityProperty, 1);
+        // 閉じる途中（透明にして隠すのを待つ間）なら濃く戻さない（次に開いたときのちらつきの元になる）
+        if (IsOpen) SetNow(Root, OpacityProperty, 1);
     }
 
     /// <summary>

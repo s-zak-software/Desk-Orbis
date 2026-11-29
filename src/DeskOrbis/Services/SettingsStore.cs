@@ -20,6 +20,18 @@ public sealed class SettingsStore
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Desk-Orbis");
 
     public string FilePath { get; } = Path.Combine(DataDirectory, "settings.json");
+
+    /// <summary>
+    /// 保存を止めている理由（null なら保存できる）。設定ファイルを一時的に読み取れなかったとき、
+    /// または新しいバージョンの設定ファイルのとき。上書きすると最新の内容や新しい項目が失われるため。
+    /// 再読み込みで正しく読めたら解除する。
+    /// </summary>
+    public string? SaveBlockedReason { get; private set; }
+
+    private const string UnreadableBlock =
+        "設定ファイルを読み取れなかったため、設定を守るために保存を止めています。通知領域のアイコンから「設定を再読み込み」を選んでください。";
+    private const string NewerBlock =
+        "新しいバージョンの Desk-Orbis で保存された設定ファイルのため、保存を止めています（このバージョンで保存すると、新しい機能の設定が失われます）。アプリを更新してください。";
     private string BackupPath => FilePath + ".bak";
 
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -201,7 +213,9 @@ public sealed class SettingsStore
             error = "設定ファイルが見つかりません";
             return false;
         }
-        return TryRead(FilePath, out settings, out error);
+        if (!TryRead(FilePath, out settings, out error, out _)) return false;
+        SaveBlockedReason = settings!.SchemaVersion > AppSettings.CurrentSchemaVersion ? NewerBlock : null;
+        return true;
     }
 
     public LoadResult Load()
@@ -211,7 +225,7 @@ public sealed class SettingsStore
         if (!File.Exists(FilePath))
         {
             // 消えた・移動された場合でも、バックアップがあればそこから戻す
-            if (File.Exists(BackupPath) && TryRead(BackupPath, out var fromBackup, out _))
+            if (File.Exists(BackupPath) && TryRead(BackupPath, out var fromBackup, out _, out _))
             {
                 try { Save(fromBackup!); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
                 return new LoadResult(fromBackup!, "設定ファイルが見つからなかったため、バックアップから復元しました。");
@@ -221,8 +235,25 @@ public sealed class SettingsStore
             return new LoadResult(created, null);
         }
 
-        if (TryRead(FilePath, out var settings, out var error))
-            return new LoadResult(settings!, null);
+        if (TryRead(FilePath, out var settings, out var error, out var unreadable))
+        {
+            if (settings!.SchemaVersion > AppSettings.CurrentSchemaVersion)
+            {
+                SaveBlockedReason = NewerBlock;
+                return new LoadResult(settings, NewerBlock);
+            }
+            return new LoadResult(settings, null);
+        }
+
+        // 一時的に読めない（ほかのアプリが使用中・アクセス拒否など）: 壊れたとは扱わない。
+        // バックアップ（なければ初期設定）で動かしつつ、保存を止めて今のファイルを上書きしない
+        if (unreadable)
+        {
+            SaveBlockedReason = UnreadableBlock;
+            var fallback = File.Exists(BackupPath) && TryRead(BackupPath, out var b, out _, out _) ? b! : DefaultSettings.Create();
+            return new LoadResult(fallback,
+                $"設定ファイルを読み取れませんでした（ほかのアプリが使用中の可能性があります）。設定を守るため、変更の保存を止めています。少し待ってから、通知領域のアイコンの「設定を再読み込み」を選んでください。\n({error})");
+        }
 
         // 破損: 退避してバックアップから復元を試みる
         var corrupt = Path.Combine(DataDirectory, $"settings.corrupt-{DateTime.Now:yyyyMMdd-HHmmss}.json");
@@ -237,7 +268,7 @@ public sealed class SettingsStore
             // 退避失敗は致命的ではない（その場合は壊れたファイルを上書きしない）
         }
 
-        if (File.Exists(BackupPath) && TryRead(BackupPath, out var backup, out _))
+        if (File.Exists(BackupPath) && TryRead(BackupPath, out var backup, out _, out _))
         {
             RewriteAfterCorruption(backup!, preserved);
             return new LoadResult(backup!, $"設定ファイルを読み込めなかったため、バックアップから復元しました。\n({error})");
@@ -246,7 +277,9 @@ public sealed class SettingsStore
         var defaults = DefaultSettings.Create();
         RewriteAfterCorruption(defaults, preserved);
         return new LoadResult(defaults,
-            $"設定ファイルを読み込めなかったため、初期設定で起動しました。元のファイルは退避済みです。\n({error})");
+            "設定ファイルを読み込めなかったため、初期設定で起動しました。" +
+            (preserved ? $"元のファイルは {Path.GetFileName(corrupt)} に退避済みです。" : "元のファイルはそのまま残しています。") +
+            $"\n({error})");
     }
 
     /// <summary>
@@ -270,6 +303,7 @@ public sealed class SettingsStore
 
     public void Save(AppSettings settings)
     {
+        if (SaveBlockedReason != null) throw new IOException(SaveBlockedReason);
         Directory.CreateDirectory(DataDirectory);
         var temp = FilePath + ".tmp";
         File.WriteAllText(temp, JsonSerializer.Serialize(settings, JsonOptions));
@@ -280,13 +314,36 @@ public sealed class SettingsStore
             File.Move(temp, FilePath);
     }
 
-    private static bool TryRead(string path, out AppSettings? settings, out string? error)
+    /// <param name="unreadable">ファイルの中身ではなく、読み取り自体に失敗した（使用中・アクセス拒否など）。</param>
+    private static bool TryRead(string path, out AppSettings? settings, out string? error, out bool unreadable)
     {
         settings = null;
         error = null;
+        unreadable = false;
+        string text;
+        // ウイルス対策・同期ソフトなどが一瞬つかんでいるだけのことがあるため、少し待って読み直す
+        for (int attempt = 1; ; attempt++)
+        {
+            try
+            {
+                text = File.ReadAllText(path);
+                break;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                if (attempt < 4)
+                {
+                    System.Threading.Thread.Sleep(150);
+                    continue;
+                }
+                error = ex.Message;
+                unreadable = true;
+                return false;
+            }
+        }
         try
         {
-            settings = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path), JsonOptions);
+            settings = JsonSerializer.Deserialize<AppSettings>(text, JsonOptions);
             if (settings == null)
             {
                 error = "内容が空です";
@@ -295,9 +352,10 @@ public sealed class SettingsStore
             Sanitize(settings);
             return true;
         }
-        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or ArgumentException or NotSupportedException)
         {
             error = ex.Message;
+            settings = null;
             return false;
         }
     }

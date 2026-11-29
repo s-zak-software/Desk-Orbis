@@ -52,6 +52,8 @@ public partial class SettingsWindow : Window
     // カテゴリはスロット単位で管理（名前を空にした分は _removed に退避し、同じ欄に再入力したら復元）
     private readonly Category?[] _slots = new Category?[Slots];
     private readonly Category?[] _removed = new Category?[Slots];
+    // 空きスロットが無く表示できないカテゴリ（設定ファイルを手で編集して9個以上にした場合など）。保存で消さずにそのまま残す
+    private readonly List<Category> _overflow = new();
     private readonly ComboBox[] _glyphBoxes = new ComboBox[Slots];
     private readonly TextBox[] _nameBoxes = new TextBox[Slots];
     private readonly TextBlock[] _countTexts = new TextBlock[Slots];
@@ -60,6 +62,7 @@ public partial class SettingsWindow : Window
     private bool _dirty;
     private bool _closingConfirmed;
     private bool _autoStartInitial; // 開いた時点の状態（変更したときだけレジストリを書き換える）
+    private bool _autoStartTouched; // この画面でチェックを操作したか
 
     public SettingsWindow(AppSettings work, string settingsPath,
         Func<AppSettings, string?> apply, Action suspendHotkey, Action resumeHotkey, HistoryStore history,
@@ -113,7 +116,8 @@ public partial class SettingsWindow : Window
         _loading = false;
 
         AnimationCheck.Click += (_, _) => MarkDirty();
-        AutoStartCheck.Click += (_, _) => MarkDirty();
+        AutoStartCheck.Click += (_, _) => { _autoStartTouched = true; MarkDirty(); };
+        Activated += (_, _) => SyncAutoStart();
         HistoryCheck.Click += (_, _) => { UpdateHistoryUi(); MarkDirty(); };
         ShowRecentCheck.Click += (_, _) => MarkDirty();
         StarCheck.Click += (_, _) => MarkDirty();
@@ -125,6 +129,16 @@ public partial class SettingsWindow : Window
     // 共通
     // =====================================================================
 
+    /// <summary>この画面でチェックを触っていなければ、常駐アイコンなど外で変えた今の状態に合わせる。</summary>
+    private void SyncAutoStart()
+    {
+        if (_autoStartTouched) return;
+        var state = AutoStart.GetState();
+        _autoStartInitial = state == AutoStartState.Enabled;
+        AutoStartCheck.IsChecked = _autoStartInitial;
+        AutoStartNote.Visibility = state == AutoStartState.DisabledByUser ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private void MarkDirty()
     {
         if (_loading) return;
@@ -134,11 +148,16 @@ public partial class SettingsWindow : Window
 
     private IEnumerable<Category> ActiveCategories => _slots.Where(c => c != null).Select(c => c!);
 
+    /// <summary>保存で残すカテゴリ（表示中のものと、表示できない9個目以降）。</summary>
+    private IEnumerable<Category> KeptCategories => ActiveCategories.Concat(_overflow);
+
     private void Tabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         // 子要素の SelectionChanged もバブルしてくるので、タブ自体の切替だけ扱う
         if (e.OriginalSource != Tabs || CategoryList == null) return;
         if (Tabs.SelectedIndex == 0) RefreshCategoryList();
+        else if (Tabs.SelectedIndex == 1)
+            for (int slot = 0; slot < Slots; slot++) UpdateCount(slot); // 項目タブでの追加・削除を件数に反映
     }
 
     // =====================================================================
@@ -370,8 +389,10 @@ public partial class SettingsWindow : Window
         if (cat == null) return;
 
         var view = View;
+        var activeIds = ActiveCategories.Select(c => c.Id).ToHashSet();
         var entries = view.Items
             .Where(ItemTree.IsLaunchable)
+            .Where(i => activeIds.Contains(i.CategoryId)) // 削除予定のカテゴリの項目は除く
             .Select(i => new PickEntry(i.Name, ItemTree.LocationLabel(view, i), i.Id))
             .OrderBy(x => x.SubText).ThenBy(x => x.Text)
             .ToList();
@@ -426,6 +447,12 @@ public partial class SettingsWindow : Window
 
         var original = item.Type == ItemType.Link ? ItemTree.Resolve(view, item) : item;
         if (original == null) return;
+        if (!ActiveCategories.Any(c => c.Id == original.CategoryId))
+        {
+            MessageBox.Show(this, "リンク元の項目は、削除するカテゴリにあります。カテゴリタブで名前を入れ直すと元に戻せます。",
+                "項目の編集", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
 
         var dlg = new ItemEditDialog(original, ItemTree.Containers(view), original.CategoryId, original.ParentId) { Owner = this };
         if (dlg.ShowDialog() != true) return;
@@ -550,13 +577,16 @@ public partial class SettingsWindow : Window
         }
         foreach (var c in pending)
         {
+            bool placed = false;
             foreach (var s in SlotPriority)
             {
                 if (_slots[s] != null) continue;
                 c.Slot = s;
                 _slots[s] = c;
+                placed = true;
                 break;
             }
+            if (!placed) _overflow.Add(c);
         }
     }
 
@@ -728,12 +758,26 @@ public partial class SettingsWindow : Window
 
     private void HotkeyBox_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        var key = e.Key switch
+        {
+            Key.System => e.SystemKey,
+            Key.ImeProcessed => e.ImeProcessedKey, // 日本語入力がオンのときも、押したキーそのもので扱う
+            _ => e.Key,
+        };
+        // Alt+F4 はウィンドウを閉じる操作として通す（ホットキーにすると全アプリで Alt+F4 が使えなくなる）
+        if (key == Key.F4 && Keyboard.Modifiers == ModifierKeys.Alt) return;
         e.Handled = true;
-        var key = e.Key == Key.System ? e.SystemKey : e.Key;
 
         if (key == Key.Escape || key == Key.Tab)
         {
-            HotkeyBox.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
+            bool back = key == Key.Tab && Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
+            HotkeyBox.MoveFocus(new TraversalRequest(back ? FocusNavigationDirection.Previous : FocusNavigationDirection.Next));
+            return;
+        }
+        if (key is Key.ImeProcessed or Key.DeadCharProcessed or Key.ImeConvert or Key.ImeNonConvert
+            or Key.KanaMode or Key.KanjiMode or Key.ImeModeChange or Key.OemAuto or Key.OemEnlw or Key.OemCopy)
+        {
+            ShowHotkeyError("日本語入力の切り替えに使うキーは、ホットキーにできません。");
             return;
         }
         if (key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LeftShift
@@ -890,12 +934,17 @@ public partial class SettingsWindow : Window
             return;
         }
 
-        var ids = ActiveCategories.Select(c => c.Id).ToHashSet();
+        var ids = KeptCategories.Select(c => c.Id).ToHashSet();
         var orphaned = _work.Items.Where(i => !ids.Contains(i.CategoryId)).ToList();
         if (orphaned.Count > 0)
         {
+            // 削除するカテゴリの項目を参照している、ほかのカテゴリのリンクも一緒に消える
+            var removedIds = orphaned.Select(i => i.Id).ToHashSet();
+            int links = _work.Items.Count(i => ids.Contains(i.CategoryId) && i.Type == ItemType.Link && removedIds.Contains(i.LinkTargetId ?? ""));
             var answer = MessageBox.Show(this,
-                $"削除したカテゴリに登録されていた項目 {orphaned.Count} 件も削除されます。よろしいですか？\n（登録先のファイルやフォルダ自体は削除されません）",
+                $"削除したカテゴリに登録されていた項目 {orphaned.Count} 件も削除されます。" +
+                (links > 0 ? $"\nほかのカテゴリにある、これらへのリンク {links} 件も削除されます。" : "") +
+                "\nよろしいですか？\n（登録先のファイルやフォルダ自体は削除されません）",
                 "カテゴリの削除", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
             if (answer != MessageBoxResult.Yes) return;
         }
@@ -924,7 +973,7 @@ public partial class SettingsWindow : Window
     /// <summary>画面の内容から保存する設定を組み立てる（保存とエクスポートで共用）。</summary>
     private AppSettings BuildSettings()
     {
-        var categories = ActiveCategories.ToList();
+        var categories = KeptCategories.ToList();
         var ids = categories.Select(c => c.Id).ToHashSet();
         var next = SettingsStore.Clone(_work);
         next.Hotkey = HotkeyGesture.TryParse(HotkeyBox.Text, out _) ? HotkeyBox.Text : _work.Hotkey;

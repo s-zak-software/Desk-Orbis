@@ -36,9 +36,21 @@ public partial class App : Application
             return;
         }
 
-        // 常駐アプリなので想定外の例外でも落とさない
-        DispatcherUnhandledException += OnUnhandledException;
+        try
+        {
+            Start(e);
+        }
+        catch (Exception ex)
+        {
+            LogError(ex);
+            MessageBox.Show($"Desk-Orbis を起動できませんでした。\n{ex.Message}", "Desk-Orbis", MessageBoxButton.OK, MessageBoxImage.Error);
+            _tray?.Dispose();
+            Shutdown();
+        }
+    }
 
+    private void Start(StartupEventArgs e)
+    {
         _store = new SettingsStore();
         var load = _store.Load();
         _settings = load.Settings;
@@ -69,6 +81,9 @@ public partial class App : Application
         // 開発用: DeskOrbis.exe --menu で起動直後にメニューを開く
         else if (Array.Exists(e.Args, a => a.Equals("--menu", StringComparison.OrdinalIgnoreCase)))
             ShowMenu();
+
+        // 常駐アプリなので、起動後の想定外の例外では落とさない（起動途中の例外は OnStartup で扱う）
+        DispatcherUnhandledException += OnUnhandledException;
     }
 
     // =====================================================================
@@ -79,6 +94,8 @@ public partial class App : Application
     private const string ShowSettingsEventName = @"Local\DeskOrbis.ShowSettings";
     private EventWaitHandle? _showMenuEvent;
     private EventWaitHandle? _showSettingsEvent;
+    private RegisteredWaitHandle? _showMenuWait;
+    private RegisteredWaitHandle? _showSettingsWait;
 
     /// <summary>常駐している方へ「開いて」と知らせる。</summary>
     private static void SignalRunningInstance(string[] args)
@@ -104,15 +121,15 @@ public partial class App : Application
     {
         _showMenuEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowMenuEventName);
         _showSettingsEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowSettingsEventName);
-        ThreadPool.RegisterWaitForSingleObject(_showMenuEvent, (_, _) => Dispatcher.BeginInvoke(ShowMenuFromOutside), null, Timeout.Infinite, false);
-        ThreadPool.RegisterWaitForSingleObject(_showSettingsEvent, (_, _) => Dispatcher.BeginInvoke(OpenSettings), null, Timeout.Infinite, false);
+        _showMenuWait = ThreadPool.RegisterWaitForSingleObject(_showMenuEvent, (_, _) => Dispatcher.BeginInvoke(ShowMenuFromOutside), null, Timeout.Infinite, false);
+        _showSettingsWait = ThreadPool.RegisterWaitForSingleObject(_showSettingsEvent, (_, _) => Dispatcher.BeginInvoke(OpenSettings), null, Timeout.Infinite, false);
     }
 
     /// <summary>外から開かれたとき: 設定画面を開いていればそちらを前に出し、そうでなければメニューを開く。</summary>
     private void ShowMenuFromOutside()
     {
         if (_settingsWindow != null) OpenSettings();
-        else _orbit?.Open();
+        else ShowMenu();
     }
 
     private (string text, bool warning) RegisterHotkey()
@@ -135,19 +152,31 @@ public partial class App : Application
 
     private void ToggleMenu()
     {
-        if (_orbit == null) return;
+        if (_orbit == null || _exiting) return;
         if (_orbit.IsOpen) _orbit.CloseMenu();
-        else _orbit.Open();
+        else ShowMenu();
     }
 
-    private void ShowMenu() => _orbit?.Open();
+    /// <summary>メニューを開く。メニューで編集中（右クリックメニュー・編集画面）は開き直さない（編集中の画面がリセットされるため）。</summary>
+    private void ShowMenu()
+    {
+        if (_orbit == null || _exiting || _orbit.IsBusy) return;
+        _orbit.Open();
+    }
 
     private void OpenSettings()
     {
+        if (_exiting) return;
         if (_settingsWindow != null)
         {
             if (_settingsWindow.WindowState == WindowState.Minimized) _settingsWindow.WindowState = WindowState.Normal;
             _settingsWindow.Activate();
+            return;
+        }
+        // メニューで編集中に設定画面も開くと、後から保存した方が先の編集を上書きしてしまうため開かない
+        if (_orbit?.IsBusy == true)
+        {
+            _tray?.ShowBalloon("メニューで編集中です。編集を終えてから設定画面を開いてください。", warning: true);
             return;
         }
 
@@ -255,7 +284,8 @@ public partial class App : Application
         _icons.Clear();
         _orbit?.CloseMenu();
         var hotkeyMessage = RegisterHotkey();
-        _tray?.ShowBalloon("設定を再読み込みしました。" + (hotkeyMessage.warning ? "\n" + hotkeyMessage.text : ""), hotkeyMessage.warning);
+        if (_store.SaveBlockedReason != null) _tray?.ShowBalloon(_store.SaveBlockedReason, warning: true);
+        else _tray?.ShowBalloon("設定を再読み込みしました。" + (hotkeyMessage.warning ? "\n" + hotkeyMessage.text : ""), hotkeyMessage.warning);
     }
 
     private void ExitApp()
@@ -266,9 +296,16 @@ public partial class App : Application
             _settingsWindow.Close();
             if (_settingsWindow != null) return;
         }
+        _exiting = true;
+        _hotkey?.Unregister();
+        _showMenuWait?.Unregister(null);
+        _showSettingsWait?.Unregister(null);
         _orbit?.ForceClose();
+        _orbit = null;
         Shutdown();
     }
+
+    private bool _exiting;
 
     protected override void OnExit(ExitEventArgs e)
     {
@@ -278,6 +315,19 @@ public partial class App : Application
         _showSettingsEvent?.Dispose();
         _singleInstance?.Dispose();
         base.OnExit(e);
+    }
+
+    private static void LogError(Exception ex)
+    {
+        try
+        {
+            Directory.CreateDirectory(SettingsStore.DataDirectory);
+            File.AppendAllText(Path.Combine(SettingsStore.DataDirectory, "error.log"), $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {ex}\n\n");
+        }
+        catch
+        {
+            // ログ失敗は無視
+        }
     }
 
     private void OnUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)

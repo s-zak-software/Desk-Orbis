@@ -1,4 +1,4 @@
-<#
+﻿<#
   Desk-Orbis release build (installer).
 
   Usage (from the repository root):
@@ -67,8 +67,10 @@ if ($Install) {
     $tasks = if ($run) { 'autostart' } else { '' }
     Write-Host ''
     Write-Host "installing (tasks: '$tasks') ..." -ForegroundColor Cyan
-    $p = Start-Process $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/TASKS=""$tasks""" -Wait -PassThru
+    # wait for the installer only (-Wait would also wait for the app it restarts, which keeps running)
+    $p = Start-Process $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/TASKS=""$tasks""" -PassThru
+    $p.WaitForExit()
     if ($p.ExitCode -ne 0) { throw "setup failed (exit code $($p.ExitCode))" }
-    Start-Process (Join-Path $env:LOCALAPPDATA 'Programs\Desk-Orbis\DeskOrbis.exe')
+    # the installer restarts the app after a silent install
     Write-Host 'installed and started.' -ForegroundColor Green
 }

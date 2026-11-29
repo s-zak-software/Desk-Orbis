@@ -45,7 +45,6 @@ public static class DefaultSettings
         Add("apps", "ペイント", ItemType.App, "mspaint.exe");
         Add("apps", "エクスプローラー", ItemType.App, "explorer.exe");
 
-        // ページ送り確認用に9件以上
         Add("tools", "タスクマネージャー", ItemType.App, "taskmgr.exe");
         Add("tools", "コントロールパネル", ItemType.App, "control.exe");
         Add("tools", "コマンドプロンプト", ItemType.App, "cmd.exe");
@@ -57,7 +56,8 @@ public static class DefaultSettings
         Add("tools", "サービス", ItemType.App, "services.msc");
         Add("tools", "システム情報", ItemType.App, "msinfo32.exe");
 
-        Add("files", "存在しないファイル（エラー確認用）", ItemType.File, @"C:\DeskOrbis\not-found.txt");
+        // Desk-Orbis の説明（インストール先に同梱している README）
+        Add("files", "Desk-Orbis の説明", ItemType.File, System.IO.Path.Combine(AppContext.BaseDirectory, "README.txt"));
 
         Add("folders", "ドキュメント", ItemType.Folder, Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments));
         Add("folders", "ダウンロード", ItemType.Folder, @"%USERPROFILE%\Downloads");

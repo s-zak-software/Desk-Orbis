@@ -30,7 +30,8 @@ public readonly record struct HotkeyGesture(uint Modifiers, uint VirtualKey, str
                 case "win": mods |= NativeMethods.MOD_WIN; parts.Add("Win"); break;
                 default:
                     // 数字だけの名前は Enum.TryParse が数値として受け付けてしまう（"5" → Key.Clear）ため除く。数字キーは "D5"
-                    if (key != null || raw.All(char.IsDigit) || !Enum.TryParse(raw, true, out Key k) || k == Key.None || !Enum.IsDefined(k))
+                    if (key != null || raw.All(char.IsDigit) || !Enum.TryParse(raw, true, out Key k) || k == Key.None || !Enum.IsDefined(k)
+                        || k is Key.ImeProcessed or Key.DeadCharProcessed or Key.System)
                         return false;
                     key = k;
                     parts.Add(k.ToString());

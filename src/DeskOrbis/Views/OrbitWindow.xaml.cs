@@ -243,6 +243,9 @@ public partial class OrbitWindow : Window
     private int _dialogDepth;
     private bool HoldOpen => _contextMenuOpen || _dialogDepth > 0 || _effectPlaying;
 
+    /// <summary>メニューで編集中か（右クリックメニュー・編集画面を表示中）。</summary>
+    public bool IsBusy => _contextMenuOpen || _dialogDepth > 0;
+
     private readonly Func<AppSettings, string?> _applySettings;
     private readonly Func<bool> _canEdit;
     private readonly Action _openSettings;
@@ -275,6 +278,13 @@ public partial class OrbitWindow : Window
         Deactivated += (_, _) => { if (!HoldOpen) CloseMenu(); };
         PreviewMouseRightButtonUp += OnPreviewMouseRightButtonUp;
         PreviewKeyDown += OnPreviewKeyDown;
+        // 右クリックメニューのキー（アプリケーションキー・Shift+F10）は離したときに開くため、そちらも止める
+        PreviewKeyUp += (_, e) =>
+        {
+            if (_searchActive) return;
+            var key = e.Key == Key.System ? e.SystemKey : e.Key;
+            if (key == Key.Apps || (key == Key.F10 && Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))) e.Handled = true;
+        };
         PreviewMouseWheel += OnPreviewMouseWheel;
         PreviewMouseMove += OnPreviewMouseMove;
         PreviewTextInput += OnPreviewTextInput;
@@ -591,7 +601,7 @@ public partial class OrbitWindow : Window
             RecentItems);
         _search.LaunchRequested += (item, source) => RunItem(item, source);
         _search.CloseRequested += CloseSearch;
-        _search.TypedWhileHidden += () => { if (IsVisible && !_searchActive && _drag == null) OpenSearch("", keepInput: true); };
+        _search.TypedWhileHidden += () => { if (IsOpen && !_searchActive && _drag == null) OpenSearch("", keepInput: true); };
         Place(_search, Center - 210, Center - 206);
         Root.Children.Add(_search);
 
@@ -1545,7 +1555,7 @@ public partial class OrbitWindow : Window
 
             if (result.Success)
             {
-                if (effect != null && IsVisible)
+                if (effect != null && IsOpen)
                 {
                     _effectPlaying = true;
                     await FadeOutAfterLaunch(clock.Elapsed.TotalMilliseconds);
@@ -1625,6 +1635,18 @@ public partial class OrbitWindow : Window
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
+        // 閉じる途中（透明になって隠れるのを待つ間）のキーは受け取らない
+        if (!IsOpen)
+        {
+            e.Handled = true;
+            return;
+        }
+        // Alt+Space（ホットキー）でウィンドウのシステムメニュー（移動・閉じる）を出さない。検索中も同じ
+        if (e.Key == Key.System && e.SystemKey == Key.Space)
+        {
+            e.Handled = true;
+            return;
+        }
         // ドラッグ中は Esc で取り消すだけ（ほかのキーは無視）
         if (_drag != null)
         {
@@ -1660,13 +1682,20 @@ public partial class OrbitWindow : Window
             case Key.Left: HandleDirection(270); break;
             case Key.Enter: HandleEnter(); break;
             case Key.Escape: HandleEscape(); break;
-            case Key.Back or Key.Delete or Key.Tab or Key.Space or Key.Home or Key.End or Key.PageUp or Key.PageDown:
+            case Key.Back or Key.Delete or Key.Tab or Key.Space or Key.Home or Key.End or Key.PageUp or Key.PageDown
+                or Key.Insert or Key.Apps:
                 e.Handled = true; // 待機中の（見えない）検索欄を書き換えないように
+                return;
+            case Key.F10 when Keyboard.Modifiers == ModifierKeys.Shift: // 右クリックメニューを開くキー
+                e.Handled = true;
+                return;
+            case not Key.V when Keyboard.Modifiers.HasFlag(ModifierKeys.Control):
+                e.Handled = true; // Ctrl+Z（元に戻す）など。Ctrl+V（貼り付け）だけは検索を始めるため通す
                 return;
             default: return;
         }
         e.Handled = true;
-        if (IsVisible) HidePointer();
+        if (IsOpen) HidePointer();
     }
 
     /// <summary>キーボード操作中はマウスポインターを隠す（このアプリのウィンドウ上のみ）。</summary>
@@ -1854,19 +1883,19 @@ public partial class OrbitWindow : Window
         {
             var outer = _hoverOuter;
             _hoverOuter = null;
-            if (IsVisible && _items.Contains(outer) && ItemAt(Mouse.GetPosition(Root)) == outer) EnterGroup(outer, keyboard: false);
+            if (IsOpen && _items.Contains(outer) && ItemAt(Mouse.GetPosition(Root)) == outer) EnterGroup(outer, keyboard: false);
             return;
         }
         if (_hoverInner != null)
         {
             var inner = _hoverInner;
             _hoverInner = null;
-            if (IsVisible && InGroupMode && InnerItemAt(Mouse.GetPosition(Root)) == inner) SelectInnerSibling(inner);
+            if (IsOpen && InGroupMode && InnerItemAt(Mouse.GetPosition(Root)) == inner) SelectInnerSibling(inner);
             return;
         }
         var node = _hoverCandidate;
         _hoverCandidate = null;
-        if (node == null || !IsVisible) return;
+        if (node == null || !IsOpen) return;
         if (CategoryAt(Mouse.GetPosition(Root)) != node) return;
         SelectCategory(node);
     }
@@ -1916,7 +1945,12 @@ public partial class OrbitWindow : Window
     /// <summary>メニュー上で文字を打つと検索を始める（最初の文字を引き継ぐ）。</summary>
     private void OnPreviewTextInput(object sender, TextCompositionEventArgs e)
     {
-        if (!IsVisible || string.IsNullOrEmpty(e.Text)) return;
+        if (!IsOpen)
+        {
+            if (IsVisible) e.Handled = true; // 閉じる途中の入力は受け取らない（見えない検索を始めない）
+            return;
+        }
+        if (string.IsNullOrEmpty(e.Text)) return;
         char c = e.Text[0];
         if (char.IsControl(c)) return;
 
@@ -2203,10 +2237,11 @@ public partial class OrbitWindow : Window
         return false;
     }
 
-    /// <summary>設定の複製を編集して保存し、表示を作り直す。</summary>
-    /// <summary>保存できたら true（失敗したらメッセージを出して false）。</summary>
+    /// <summary>設定の複製を編集して保存し、表示を作り直す。保存できたら true（失敗したらメッセージを出して false）。</summary>
     private bool ApplyEdit(Action<AppSettings> mutate, string? showCategoryId, string? showGroupId = null)
     {
+        // 編集画面を開いている間に設定画面が開かれていたら、上書きし合わないよう保存しない
+        if (!EnsureEditable()) return false;
         var next = SettingsStore.Clone(_getSettings());
         mutate(next);
         ItemTree.Normalize(next);
@@ -2493,6 +2528,9 @@ public partial class OrbitWindow : Window
 
     private void OpenSettingsFromMenu()
     {
+        // 右クリックメニューの「設定を開く」から: そのメニューは閉じるところなので、編集中の扱いを先に外す
+        // （閉じた通知が遅れて届くと、設定画面が「メニューで編集中」として開けないため）
+        _contextMenuOpen = false;
         CloseMenu();
         _openSettings();
     }

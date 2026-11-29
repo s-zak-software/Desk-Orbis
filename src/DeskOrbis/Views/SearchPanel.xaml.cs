@@ -59,6 +59,7 @@ public partial class SearchPanel : UserControl
     public void Start(string initialText)
     {
         _standby = false;
+        ContextMenuService.SetIsEnabled(QueryBox, true);
         _lastMouse = null;
         QueryBox.Text = initialText;
         QueryBox.CaretIndex = QueryBox.Text.Length;
@@ -75,7 +76,12 @@ public partial class SearchPanel : UserControl
     public void Standby()
     {
         _standby = true;
-        if (QueryBox.Text.Length > 0) QueryBox.Text = "";
+        // 待機中は検索欄の右クリックメニュー（切り取り・コピー・貼り付け）を出さない（アプリケーションキー・Shift+F10 でも）
+        ContextMenuService.SetIsEnabled(QueryBox, false);
+        QueryBox.Text = "";
+        // 「元に戻す」の履歴を消す（リング表示中に Ctrl+Z で前の検索語が戻らないように）
+        QueryBox.IsUndoEnabled = false;
+        QueryBox.IsUndoEnabled = true;
         ResultList.Items.Clear();
         UpdateLayout();
         FocusQuery();
@@ -85,6 +91,7 @@ public partial class SearchPanel : UserControl
     public void Reveal()
     {
         _standby = false;
+        ContextMenuService.SetIsEnabled(QueryBox, true);
         _lastMouse = null;
         Refresh();
     }
@@ -107,7 +114,14 @@ public partial class SearchPanel : UserControl
     {
         if (_standby)
         {
-            if (QueryBox.Text.Length > 0) TypedWhileHidden?.Invoke();
+            if (QueryBox.Text.Length == 0) return;
+            if (string.IsNullOrWhiteSpace(QueryBox.Text))
+            {
+                // 日本語入力がオンのときのスペースは全角の空白として直接入るため、ここで取り除く
+                Dispatcher.BeginInvoke(() => { if (_standby && string.IsNullOrWhiteSpace(QueryBox.Text)) QueryBox.Text = ""; });
+                return;
+            }
+            TypedWhileHidden?.Invoke();
             return;
         }
         Refresh();

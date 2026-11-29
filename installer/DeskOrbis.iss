@@ -84,6 +84,8 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
+; サイレントでの更新（/SILENT・/VERYSILENT）では、終了させた常駐を自動で起動し直す
+Filename: "{app}\{#AppExe}"; Flags: nowait skipifnotsilent
 
 [UninstallDelete]
 Type: files; Name: "{app}\README.txt"
@@ -122,8 +124,14 @@ end;
 // 初めてのインストールで自動起動を選ばなかった場合は、残っていた登録（以前のアンインストール漏れなど）を消す
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
-  if (CurStep = ssPostInstall) and FreshInstall and not WizardIsTaskSelected('autostart') then
-    RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', '{#AppName}');
+  if (CurStep = ssPostInstall) and FreshInstall then
+  begin
+    if WizardIsTaskSelected('autostart') then
+      // 以前のインストールでタスクマネージャーから無効にした記録が残っていると起動しないため消す
+      RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run', '{#AppName}')
+    else
+      RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', '{#AppName}');
+  end;
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
