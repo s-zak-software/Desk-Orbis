@@ -23,59 +23,67 @@ public static class DefaultSettings
             },
         };
 
-        void Add(string cat, string name, ItemType type, string target, string? args = null)
+        string? parent = null; // Add で入れるグループ（null ならカテゴリの直下）
+        LaunchItem Add(string cat, string name, ItemType type, string target, string? icon = null)
         {
-            s.Items.Add(new LaunchItem
+            var item = new LaunchItem
             {
                 Id = Guid.NewGuid().ToString("N"),
                 CategoryId = cat,
+                ParentId = parent,
                 Name = name,
                 Type = type,
                 Target = target,
-                Arguments = args,
+                Icon = icon,
                 Order = s.Items.Count,
-            });
+            };
+            s.Items.Add(item);
+            return item;
         }
 
+        // Google のサービスは表示の言語に合わせて Google 側が切り替える
         Add("web", "Google", ItemType.Url, "https://www.google.com/");
+        Add("web", L.T("Google マップ"), ItemType.Url, "https://www.google.com/maps");
+        Add("web", L.T("Google 翻訳"), ItemType.Url, "https://translate.google.com/");
         Add("web", "YouTube", ItemType.Url, "https://www.youtube.com/");
-        Add("web", "GitHub", ItemType.Url, "https://github.com/");
-        Add("web", "Wikipedia", ItemType.Url, WikipediaUrl(L.Current));
 
         Add("apps", L.T("メモ帳"), ItemType.App, "notepad.exe");
         Add("apps", L.T("電卓"), ItemType.App, "calc.exe");
         Add("apps", L.T("ペイント"), ItemType.App, "mspaint.exe");
         Add("apps", L.T("エクスプローラー"), ItemType.App, "explorer.exe");
 
+        // ツール: ふだん使うものだけを直下に置き、管理者向けのものは「管理ツール」グループにまとめる
+        // Windows の設定はスタートメニューのアプリとして開く（アイコンも取れる。Windows 10 / 11 で同じ ID）
+        Add("tools", L.T("Windows の設定"), ItemType.App,
+            Services.CatalogApp.TargetPrefix + "windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel");
         Add("tools", L.T("タスクマネージャー"), ItemType.App, "taskmgr.exe");
+        Add("tools", "Snipping Tool", ItemType.App, "snippingtool.exe");
         Add("tools", L.T("コントロールパネル"), ItemType.App, "control.exe");
+        parent = Add("tools", L.T("管理ツール"), ItemType.Group, "", "").Id;
         Add("tools", L.T("コマンドプロンプト"), ItemType.App, "cmd.exe");
         Add("tools", "PowerShell", ItemType.App, "powershell.exe");
-        Add("tools", L.T("文字コード表"), ItemType.App, "charmap.exe");
-        Add("tools", "Snipping Tool", ItemType.App, "snippingtool.exe");
         Add("tools", L.T("リソースモニター"), ItemType.App, "resmon.exe");
         Add("tools", L.T("デバイスマネージャー"), ItemType.App, "devmgmt.msc");
         Add("tools", L.T("サービス"), ItemType.App, "services.msc");
         Add("tools", L.T("システム情報"), ItemType.App, "msinfo32.exe");
+        Add("tools", L.T("文字コード表"), ItemType.App, "charmap.exe");
+        parent = null;
 
         // Desk-Orbis の説明（インストール先に同梱している README）
         Add("files", L.T("Desk-Orbis の説明"), ItemType.File, System.IO.Path.Combine(AppContext.BaseDirectory, "README.txt"));
 
+        // フォルダは実際の場所を使う（ダウンロードなどを別のドライブへ移している PC でも開けるように）
         Add("folders", L.T("ドキュメント"), ItemType.Folder, Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments));
-        Add("folders", L.T("ダウンロード"), ItemType.Folder, @"%USERPROFILE%\Downloads");
+        Add("folders", L.T("ダウンロード"), ItemType.Folder,
+            Services.RunningApps.KnownFolder(new Guid("374DE290-123F-4565-9164-39C4925E467B")) ?? @"%USERPROFILE%\Downloads");
         Add("folders", L.T("デスクトップ"), ItemType.Folder, Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory));
+        Add("folders", L.T("ピクチャ"), ItemType.Folder, Environment.GetFolderPath(Environment.SpecialFolder.MyPictures));
+        Add("folders", L.T("ビデオ"), ItemType.Folder, Environment.GetFolderPath(Environment.SpecialFolder.MyVideos));
+        Add("folders", L.T("ミュージック"), ItemType.Folder, Environment.GetFolderPath(Environment.SpecialFolder.MyMusic));
         Add("folders", L.T("ユーザー"), ItemType.Folder, "%USERPROFILE%");
 
+        // 場所が取れなかったフォルダ（空のパス）は入れない
+        s.Items.RemoveAll(i => i.Type == ItemType.Folder && string.IsNullOrEmpty(i.Target));
         return s;
     }
-
-    /// <summary>表示の言語に合わせた Wikipedia（中国語は簡体字・繁体字の表記を選ぶ）。</summary>
-    private static string WikipediaUrl(string language) => language switch
-    {
-        "zh-Hans" => "https://zh.wikipedia.org/zh-cn/",
-        "zh-Hant" => "https://zh.wikipedia.org/zh-tw/",
-        "pt-BR" => "https://pt.wikipedia.org/",
-        "ja" or "en" or "ko" or "de" or "fr" or "es" or "vi" => $"https://{language}.wikipedia.org/",
-        _ => "https://en.wikipedia.org/",
-    };
 }

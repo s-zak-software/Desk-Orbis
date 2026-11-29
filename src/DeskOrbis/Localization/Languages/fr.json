@@ -461,5 +461,12 @@
  "保存": "Enregistrer",
  "メニューで編集中です。編集を終えてから再読み込みしてください。": "Une modification est en cours dans le menu. Terminez-la, puis rechargez.",
  "設定ファイルを保存できませんでした: {0}": "Impossible d'enregistrer le fichier de paramètres : {0}",
- "設定ファイルがほかのアプリで書き換えられています。上書きしないよう保存を止めました。通知領域のアイコンから「設定ファイルを再読み込み」を選んでから、もう一度操作してください。": "Le fichier de paramètres a été modifié par une autre application. L'enregistrement a été arrêté pour ne pas l'écraser. Choisissez « Recharger le fichier de paramètres » depuis l'icône de la zone de notification, puis réessayez."
+ "設定ファイルがほかのアプリで書き換えられています。上書きしないよう保存を止めました。通知領域のアイコンから「設定ファイルを再読み込み」を選んでから、もう一度操作してください。": "Le fichier de paramètres a été modifié par une autre application. L'enregistrement a été arrêté pour ne pas l'écraser. Choisissez « Recharger le fichier de paramètres » depuis l'icône de la zone de notification, puis réessayez.",
+ "Windows の設定": "Paramètres Windows",
+ "管理ツール": "Outils d'administration",
+ "ピクチャ": "Images",
+ "ビデオ": "Vidéos",
+ "ミュージック": "Musique",
+ "Google マップ": "Google Maps",
+ "Google 翻訳": "Google Traduction"
 }

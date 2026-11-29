@@ -461,5 +461,12 @@
  "保存": "Lưu",
  "メニューで編集中です。編集を終えてから再読み込みしてください。": "Đang chỉnh sửa trong menu. Hãy hoàn tất chỉnh sửa rồi tải lại.",
  "設定ファイルを保存できませんでした: {0}": "Không thể lưu tệp cài đặt: {0}",
- "設定ファイルがほかのアプリで書き換えられています。上書きしないよう保存を止めました。通知領域のアイコンから「設定ファイルを再読み込み」を選んでから、もう一度操作してください。": "Tệp cài đặt đã bị ứng dụng khác thay đổi. Đã dừng lưu để không ghi đè. Hãy chọn \"Tải lại tệp cài đặt\" từ biểu tượng ở vùng thông báo rồi thử lại."
+ "設定ファイルがほかのアプリで書き換えられています。上書きしないよう保存を止めました。通知領域のアイコンから「設定ファイルを再読み込み」を選んでから、もう一度操作してください。": "Tệp cài đặt đã bị ứng dụng khác thay đổi. Đã dừng lưu để không ghi đè. Hãy chọn \"Tải lại tệp cài đặt\" từ biểu tượng ở vùng thông báo rồi thử lại.",
+ "Windows の設定": "Cài đặt Windows",
+ "管理ツール": "Công cụ quản trị",
+ "ピクチャ": "Ảnh",
+ "ビデオ": "Video",
+ "ミュージック": "Nhạc",
+ "Google マップ": "Google Maps",
+ "Google 翻訳": "Google Dịch"
 }

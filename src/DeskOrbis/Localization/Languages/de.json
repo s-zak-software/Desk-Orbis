@@ -461,5 +461,12 @@
  "保存": "Speichern",
  "メニューで編集中です。編集を終えてから再読み込みしてください。": "Im Menü wird gerade bearbeitet. Beenden Sie die Bearbeitung und laden Sie dann neu.",
  "設定ファイルを保存できませんでした: {0}": "Die Einstellungsdatei konnte nicht gespeichert werden: {0}",
- "設定ファイルがほかのアプリで書き換えられています。上書きしないよう保存を止めました。通知領域のアイコンから「設定ファイルを再読み込み」を選んでから、もう一度操作してください。": "Die Einstellungsdatei wurde von einer anderen App geändert. Das Speichern wurde angehalten, damit sie nicht überschrieben wird. Wählen Sie im Infobereich „Einstellungsdatei neu laden“ und versuchen Sie es erneut."
+ "設定ファイルがほかのアプリで書き換えられています。上書きしないよう保存を止めました。通知領域のアイコンから「設定ファイルを再読み込み」を選んでから、もう一度操作してください。": "Die Einstellungsdatei wurde von einer anderen App geändert. Das Speichern wurde angehalten, damit sie nicht überschrieben wird. Wählen Sie im Infobereich „Einstellungsdatei neu laden“ und versuchen Sie es erneut.",
+ "Windows の設定": "Windows-Einstellungen",
+ "管理ツール": "Verwaltungstools",
+ "ピクチャ": "Bilder",
+ "ビデオ": "Videos",
+ "ミュージック": "Musik",
+ "Google マップ": "Google Maps",
+ "Google 翻訳": "Google Übersetzer"
 }

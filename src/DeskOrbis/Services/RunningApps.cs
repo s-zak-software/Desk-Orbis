@@ -97,7 +97,8 @@ public sealed class RunningApps
         return path != null && path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? path : null;
     }
 
-    private static string? KnownFolder(Guid id)
+    /// <summary>既知のフォルダ（ダウンロードなど）の実際の場所。取れなければ null。</summary>
+    internal static string? KnownFolder(Guid id)
     {
         try
         {
