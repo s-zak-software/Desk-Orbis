@@ -39,6 +39,53 @@ internal static class NativeMethods
     [DllImport("user32.dll")]
     private static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extraInfo);
 
+    [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int vk);
+
+    /// <summary>そのキーが今押されているか。</summary>
+    private static bool IsKeyDown(int vk) => (GetAsyncKeyState(vk) & 0x8000) != 0;
+
+    private const int VK_MENU = 0x12;
+
+    /// <summary>
+    /// 何の働きもないキー（未割り当ての 0xE8）を1回押して離す。Alt を押して離す間に挟むと「Alt＋ほかのキー」になり、
+    /// どのアプリもメニューバーに入らない（AutoHotkey の menu mask key と同じ考え方）。
+    /// </summary>
+    private static void SendMenuMaskKey()
+    {
+        const byte VK_MASK = 0xE8;
+        const uint KEYUP = 0x0002;
+        keybd_event(VK_MASK, 0, 0, UIntPtr.Zero);
+        keybd_event(VK_MASK, 0, KEYUP, UIntPtr.Zero);
+    }
+
+    /// <summary>
+    /// 前面のアプリから確実に前面を取る（SetForegroundWindow が断られる場面向け）。
+    /// Windows は「最後にキー入力を受けたアプリ」以外が前面を奪うのを断るため、Alt を1回押したことにしてから前面に出す。
+    /// 押した Alt は前面に出た後で離す（その間に「何もしないキー」を挟み、どのアプリもメニューバーに入らないようにする）。
+    /// ユーザーが Alt を押したままのときは、離すのはユーザーに任せる（押したままの状態を崩さない）。
+    /// </summary>
+    public static bool ForceForeground(IntPtr hwnd)
+    {
+        if (GetForegroundWindow() == hwnd) return true;
+        const uint KEYUP = 0x0002;
+        bool userAlt = IsKeyDown(VK_MENU);
+        keybd_event(VK_MENU, 0, 0, UIntPtr.Zero);
+        try
+        {
+            SetForegroundWindow(hwnd);
+        }
+        finally
+        {
+            if (!userAlt)
+            {
+                SendMenuMaskKey();
+                keybd_event(VK_MENU, 0, KEYUP, UIntPtr.Zero);
+            }
+        }
+        return GetForegroundWindow() == hwnd;
+    }
+
     /// <summary>前面のアプリに Ctrl+V（貼り付け）を送る。</summary>
     public static void SendCtrlV()
     {

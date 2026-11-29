@@ -366,9 +366,13 @@ public partial class OrbitWindow : Window
 
         ApplyIme(ime);
         Activate();
-        NativeMethods.SetForegroundWindow(new WindowInteropHelper(this).Handle);
+        var self = new WindowInteropHelper(this).Handle;
+        // 前面に出るのを Windows に断られたら（Alt を長めに押していたときなど）、すぐに取り直す
+        if (!NativeMethods.SetForegroundWindow(self) || NativeMethods.GetForegroundWindow() != self)
+            NativeMethods.ForceForeground(self);
         Focus();
         FocusForTyping();
+        _ = KeepForegroundAsync(_openGeneration);
         _lastMouse = CursorInWindow();
         _hubHover = false; // 開いた直後はポインターを中央に移しただけなので、ホバー扱いしない
 
@@ -483,6 +487,30 @@ public partial class OrbitWindow : Window
 
         NativeMethods.SetWindowPos(hwnd, NativeMethods.HWND_TOPMOST, x, y, size, size, NativeMethods.SWP_NOACTIVATE);
         return new NativeMethods.POINT { X = x + size / 2, Y = y + size / 2 };
+    }
+
+    /// <summary>
+    /// 開いた直後に、メニューが本当に前面（キー操作の相手）になっているかを数回確かめる。
+    /// Alt を早めに押したときなど、元のアプリ（VS Code など）がフォーカスを取り戻していることがあるため、
+    /// そのときは取り戻す。ほかのアプリへ移った（クリックしたなど）ときは何もしない。
+    /// </summary>
+    private async Task KeepForegroundAsync(int generation)
+    {
+        var hwnd = new WindowInteropHelper(this).Handle;
+        foreach (int delay in new[] { 60, 150, 300 })
+        {
+            await Task.Delay(delay);
+            if (generation != _openGeneration || !IsOpen || _launching) return;
+            var fg = NativeMethods.GetForegroundWindow();
+            if (fg == hwnd) continue;
+            if (fg != _pasteTarget && fg != IntPtr.Zero) return; // 別のアプリへ移った
+            if (NativeMethods.ForceForeground(hwnd))
+            {
+                Activate();
+                Focus();
+                FocusForTyping();
+            }
+        }
     }
 
     /// <summary>設定の「メニューの大きさ」（0.8〜1.3）。</summary>
