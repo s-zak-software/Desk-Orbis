@@ -26,7 +26,7 @@ public partial class ItemEditDialog : Window
         // Id が空の項目を渡したときは、入力済みの状態からの「追加」（スタートメニューのアプリの登録など）
         Title = existing == null || existing.Id.Length == 0 ? "項目の追加" : "項目の編集";
 
-        foreach (var type in new[] { ItemType.App, ItemType.File, ItemType.Folder, ItemType.Url, ItemType.Text })
+        foreach (var type in new[] { ItemType.App, ItemType.File, ItemType.Folder, ItemType.Url, ItemType.Command, ItemType.Text })
             TypeBox.Items.Add(new ComboBoxItem { Content = ItemTypeText.Of(type), Tag = type });
 
         foreach (var c in containers)
@@ -46,6 +46,8 @@ public partial class ItemEditDialog : Window
         WorkDirBox.Text = existing?.WorkingDirectory ?? "";
         ColorBox.Text = existing?.Color ?? "";
         EnabledCheck.IsChecked = existing?.Enabled ?? true;
+        AdminCheck.IsChecked = existing?.RunAsAdmin ?? false;
+        KeepOpenCheck.IsChecked = existing?.KeepWindowOpen ?? false;
 
         UpdateTypeUi();
         Loaded += (_, _) => (existing == null ? TargetBox : NameBox).Focus();
@@ -63,10 +65,13 @@ public partial class ItemEditDialog : Window
         if (TypeBox.SelectedItem == null) return;
         var type = SelectedType;
         bool isApp = type == ItemType.App;
+        bool isCommand = type == ItemType.Command;
         var appVisibility = isApp ? Visibility.Visible : Visibility.Collapsed;
         ArgsLabel.Visibility = ArgsBox.Visibility = appVisibility;
-        WorkDirLabel.Visibility = WorkDirBox.Visibility = WorkDirButton.Visibility = appVisibility;
-        BrowseButton.Visibility = type is ItemType.Url or ItemType.Text ? Visibility.Collapsed : Visibility.Visible;
+        WorkDirLabel.Visibility = WorkDirBox.Visibility = WorkDirButton.Visibility = isApp || isCommand ? Visibility.Visible : Visibility.Collapsed;
+        AdminCheck.Visibility = isApp || isCommand ? Visibility.Visible : Visibility.Collapsed;
+        KeepOpenCheck.Visibility = isCommand ? Visibility.Visible : Visibility.Collapsed;
+        BrowseButton.Visibility = type is ItemType.Url or ItemType.Text or ItemType.Command ? Visibility.Collapsed : Visibility.Visible;
         // 定型文は複数行の文章
         bool isText = type == ItemType.Text;
         TargetBox.AcceptsReturn = isText;
@@ -77,6 +82,7 @@ public partial class ItemEditDialog : Window
         TargetLabel.Text = type switch
         {
             ItemType.Text => "文章",
+            ItemType.Command => "コマンド",
             ItemType.Url => "URL",
             ItemType.Folder => "フォルダ",
             ItemType.File => "ファイル",
@@ -159,7 +165,9 @@ public partial class ItemEditDialog : Window
             Type = type,
             Target = target,
             Arguments = isApp && ArgsBox.Text.Trim().Length > 0 ? ArgsBox.Text.Trim() : null,
-            WorkingDirectory = isApp && WorkDirBox.Text.Trim().Length > 0 ? WorkDirBox.Text.Trim() : null,
+            WorkingDirectory = (isApp || type == ItemType.Command) && WorkDirBox.Text.Trim().Length > 0 ? WorkDirBox.Text.Trim() : null,
+            RunAsAdmin = (isApp || type == ItemType.Command) && AdminCheck.IsChecked == true,
+            KeepWindowOpen = type == ItemType.Command && KeepOpenCheck.IsChecked == true,
             Icon = _existing?.Icon,
             Color = ColorBox.Text.Trim().Length > 0 ? ColorBox.Text.Trim() : null,
             Order = _existing?.Order ?? 0,

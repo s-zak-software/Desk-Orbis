@@ -298,6 +298,7 @@ public partial class SearchPanel : UserControl
     private static string GlyphFor(ItemType type) => type switch
     {
         ItemType.Text => "\uE8C8",
+        ItemType.Command => "\uE756",
         ItemType.Url => "",
         ItemType.Folder => "",
         ItemType.File => "",

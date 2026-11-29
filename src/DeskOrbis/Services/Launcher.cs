@@ -65,9 +65,22 @@ public static class Launcher
                     psi.WorkingDirectory = wd;
                 break;
 
+            case ItemType.Command:
+                // コマンドの文はコマンドプロンプトに渡す（/k は実行後もウィンドウを開いたまま）
+                psi.FileName = Path.Combine(Environment.SystemDirectory, "cmd.exe");
+                psi.Arguments = (item.KeepWindowOpen ? "/k " : "/c ") + Environment.ExpandEnvironmentVariables(item.Target.Trim());
+                var cwd = !string.IsNullOrWhiteSpace(item.WorkingDirectory)
+                    ? Environment.ExpandEnvironmentVariables(item.WorkingDirectory)
+                    : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                if (Directory.Exists(cwd)) psi.WorkingDirectory = cwd;
+                break;
+
             default:
                 return LaunchResult.Fail("未対応の種類です");
         }
+
+        // 管理者として実行（アプリ・コマンド）
+        if (item.RunAsAdmin && item.Type is ItemType.App or ItemType.Command) psi.Verb = "runas";
 
         try
         {

@@ -90,6 +90,7 @@ public static class ItemTypeText
         ItemType.Group => "グループ",
         ItemType.Link => "リンク",
         ItemType.Text => "定型文",
+        ItemType.Command => "コマンド",
         _ => type.ToString(),
     };
 }

@@ -23,7 +23,7 @@ public sealed class IconProvider
     /// <summary>同期で取得する。ローカルのパス向け。</summary>
     public ImageSource? Get(LaunchItem item)
     {
-        if (item.Type is ItemType.Url or ItemType.Folder or ItemType.Text) return null;
+        if (item.Type is ItemType.Url or ItemType.Folder or ItemType.Text or ItemType.Command) return null;
 
         var key = Key(item.Target);
         if (_cache.TryGetValue(key, out var cached)) return cached;
@@ -37,7 +37,7 @@ public sealed class IconProvider
     public bool TryGetCached(LaunchItem item, out ImageSource? icon)
     {
         icon = null;
-        if (item.Type is ItemType.Url or ItemType.Folder or ItemType.Text) return true;
+        if (item.Type is ItemType.Url or ItemType.Folder or ItemType.Text or ItemType.Command) return true;
         return _cache.TryGetValue(Key(item.Target), out icon);
     }
 

@@ -895,7 +895,8 @@ public partial class OrbitWindow : Window
                 if (running) shell.Tag = RunningTag;
                 shell.ToolTip = (running ? "（起動中: クリックでウィンドウに切り替え）\n" : "") + (item.Type == ItemType.Link
                     ? $"{name}\n{target.Target}\n（リンク元: {ItemTree.LocationLabel(settings, target)}）"
-                    : $"{name}\n{(target.Type == ItemType.Text ? "定型文（選ぶと貼り付け）" : target.Target)}");
+                    : $"{name}\n{(target.Type == ItemType.Text ? "定型文（選ぶと貼り付け）" : target.Target)}")
+                    + (target.RunAsAdmin ? "\n（管理者として実行）" : "");
             }
 
             var label = new TextBlock
@@ -1651,6 +1652,14 @@ public partial class OrbitWindow : Window
     {
         if (item.Type == ItemType.Text) PasteText(item, copyOnly: false);
         else RunItems(new[] { item }, source, forceNew: forceNew);
+    }
+
+    /// <summary>右クリックの「管理者として実行」: その回だけ管理者として、新しく起動する。</summary>
+    private void RunAsAdmin(LaunchItem item, FrameworkElement? source)
+    {
+        var elevated = item.CopyForLaunch();
+        elevated.RunAsAdmin = true;
+        RunItem(elevated, source, forceNew: true);
     }
 
     /// <summary>定型文の貼り付け先（メニューを開く直前に前面だったウィンドウ）。</summary>
@@ -2427,6 +2436,7 @@ public partial class OrbitWindow : Window
                 ShowContextMenu(
                     ("\uE768", _running.IsRunning(target) && _getSettings().SwitchToRunning ? "ウィンドウに切り替え" : "起動", () => RunItem(target, node.Shell), true),
                     ("\uE8A7", "新しく起動", () => RunItem(target, node.Shell, forceNew: true), _running.IsRunning(target) && _getSettings().SwitchToRunning),
+                    ("\uE7EF", "管理者として実行", () => RunAsAdmin(target, node.Shell), target.Type is ItemType.App or ItemType.Command && !target.RunAsAdmin),
                     ("\uE70F", isLink ? "リンク元を編集..." : "編集...", () => EditItem(target), true),
                     ("\uE838", "対象の場所を開く", () => OpenLocation(target), target.Type != ItemType.Url),
                     ("\uE71B", "ほかの場所にリンク...", () => LinkElsewhere(target), true),
@@ -3570,6 +3580,7 @@ public partial class OrbitWindow : Window
     private static string GlyphFor(ItemType type) => type switch
     {
         ItemType.Text => "\uE8C8",
+        ItemType.Command => "\uE756",
         ItemType.Url => "",
         ItemType.Folder => "",
         ItemType.File => "",

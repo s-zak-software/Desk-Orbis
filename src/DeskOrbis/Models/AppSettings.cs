@@ -103,6 +103,9 @@ public enum ItemType
 
     /// <summary>定型文。Target の文章を、メニューを開く前のアプリに貼り付ける（またはコピーする）。</summary>
     Text,
+
+    /// <summary>コマンド。Target のコマンドの文をコマンドプロンプト（cmd.exe）で実行する。</summary>
+    Command,
 }
 
 public sealed class LaunchItem
@@ -135,4 +138,13 @@ public sealed class LaunchItem
 
     public int Order { get; set; }
     public bool Enabled { get; set; } = true;
+
+    /// <summary>管理者として実行する（アプリ・コマンド）。起動のたびに Windows の確認が出る。</summary>
+    public bool RunAsAdmin { get; set; }
+
+    /// <summary>コマンド: 実行後もウィンドウを開いたままにする（結果を確認したいとき）。</summary>
+    public bool KeepWindowOpen { get; set; }
+
+    /// <summary>起動用の複製（右クリックの「管理者として実行」など、その場だけ設定を変えて起動するとき）。</summary>
+    public LaunchItem CopyForLaunch() => (LaunchItem)MemberwiseClone();
 }

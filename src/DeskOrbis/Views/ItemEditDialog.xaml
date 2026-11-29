@@ -62,7 +62,11 @@
             <TextBlock Text="例: #FF8A65（空欄で既定）" Opacity="0.6" VerticalAlignment="Center" Margin="10,0,0,0" />
         </StackPanel>
 
-        <CheckBox Grid.Row="7" Grid.Column="1" x:Name="EnabledCheck" Content="メニューに表示する" Margin="0,0,0,6" />
+        <StackPanel Grid.Row="7" Grid.Column="1" Grid.ColumnSpan="2">
+            <CheckBox x:Name="AdminCheck" Content="管理者として実行する（起動のたびに Windows の確認が出ます）" Margin="0,0,0,6" />
+            <CheckBox x:Name="KeepOpenCheck" Content="実行後もウィンドウを開いたままにする（結果を確認したいとき）" Margin="0,0,0,6" />
+            <CheckBox x:Name="EnabledCheck" Content="メニューに表示する" Margin="0,0,0,6" />
+        </StackPanel>
 
         <TextBlock Grid.Row="8" Grid.Column="0" Grid.ColumnSpan="3" x:Name="ErrorText" Foreground="#FFFF8A80"
                    TextWrapping="Wrap" Visibility="Collapsed" Margin="0,6,0,0" />

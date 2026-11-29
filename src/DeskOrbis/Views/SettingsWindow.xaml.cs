@@ -1106,7 +1106,7 @@ public partial class SettingsWindow : Window
         {
             if (item.Type == ItemType.Url || IconProvider.IsNetworkPath(item.Target ?? "")) continue;
             var target = Environment.ExpandEnvironmentVariables(item.Target ?? "");
-            if (item.Type == ItemType.Text) continue; // 定型文はファイルではない
+            if (item.Type is ItemType.Text or ItemType.Command) continue; // 定型文・コマンドはファイルではない
             bool exists = item.Type switch
             {
                 ItemType.Folder => Directory.Exists(target),
