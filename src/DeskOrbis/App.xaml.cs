@@ -55,6 +55,7 @@ public partial class App : Application
         _store = new SettingsStore();
         var load = _store.Load();
         _settings = load.Settings;
+        _store.DailyBackup();
         _icons = new IconProvider();
         _history = new HistoryStore();
 

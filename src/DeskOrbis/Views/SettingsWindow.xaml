@@ -180,6 +180,7 @@
                         <StackPanel Orientation="Horizontal">
                             <Button Content="エクスポート..." MinWidth="130" Click="Export_Click" />
                             <Button Content="インポート..." MinWidth="130" Margin="8,0,0,0" Click="Import_Click" />
+                            <Button Content="バックアップから戻す..." MinWidth="160" Margin="8,0,0,0" Click="RestoreBackup_Click" />
                         </StackPanel>
 
                         <TextBlock Text="設定ファイル" FontWeight="SemiBold" FontSize="15" Margin="0,28,0,0" />

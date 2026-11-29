@@ -1072,11 +1072,32 @@ public partial class SettingsWindow : Window
             InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
         };
         if (dlg.ShowDialog(this) != true) return;
+        ImportFrom(dlg.FileName, "設定のインポート");
+    }
 
-        var imported = SettingsStore.Import(dlg.FileName, out var error);
+    /// <summary>毎日の自動バックアップ（直近14日分）やインポート前の控えから、設定を戻す。</summary>
+    private void RestoreBackup_Click(object sender, RoutedEventArgs e)
+    {
+        var backups = SettingsStore.ListBackups();
+        if (backups.Count == 0)
+        {
+            MessageBox.Show(this, "戻せるバックアップはまだありません。\n（設定は毎日1回、自動でバックアップされます）",
+                "バックアップから戻す", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        var entries = backups.Select(b => new PickEntry($"{b.At:yyyy/MM/dd HH:mm}", b.Label, b.Path)).ToList();
+        var pick = new PickDialog("バックアップから戻す", "戻すバックアップを選んでください（新しい順）。", entries) { Owner = this };
+        if (pick.ShowDialog() != true || pick.SelectedTag is not string path) return;
+        ImportFrom(path, "バックアップから戻す");
+    }
+
+    /// <summary>ファイルから設定を読み込み、確認してから今の設定と置き換える（インポート・バックアップから戻す）。</summary>
+    private void ImportFrom(string path, string title)
+    {
+        var imported = SettingsStore.Import(path, out var error);
         if (imported == null)
         {
-            MessageBox.Show(this, error ?? "読み込めませんでした。", "設定のインポート", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, error ?? "読み込めませんでした。", title, MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
@@ -1089,13 +1110,13 @@ public partial class SettingsWindow : Window
                       "置き換える前の設定は自動でバックアップします。" +
                       (_dirty ? "\nこの画面の未保存の変更は破棄されます。" : "") +
                       "\n\nよろしいですか？";
-        if (MessageBox.Show(this, confirm, "設定のインポート", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No)
+        if (MessageBox.Show(this, confirm, title, MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No)
             != MessageBoxResult.Yes) return;
 
         var (ok, message) = _import(imported);
         if (!ok)
         {
-            MessageBox.Show(this, message, "設定のインポート", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, message, title, MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
@@ -1103,7 +1124,7 @@ public partial class SettingsWindow : Window
         if (missing > 0)
             message += $"\n\n対象のファイルやフォルダが見つからない項目が {missing} 件あります。" +
                        "\n別の PC の設定の場合は、パスが違う可能性があります。項目タブで確認してください。";
-        MessageBox.Show(this, message, "設定のインポート", MessageBoxButton.OK, MessageBoxImage.Information);
+        MessageBox.Show(this, message, title, MessageBoxButton.OK, MessageBoxImage.Information);
 
         // 読み込んだ内容で設定画面を開き直す
         _closingConfirmed = true;

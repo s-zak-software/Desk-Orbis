@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -142,6 +143,59 @@ public sealed class SettingsStore
             error = $"ファイルを読み込めませんでした: {ex.Message}";
             return null;
         }
+    }
+
+    // =====================================================================
+    // 毎日の自動バックアップ
+    // =====================================================================
+
+    /// <summary>自動バックアップの保存先（%APPDATA%\Desk-Orbis\backups）。</summary>
+    public static readonly string BackupDirectory = Path.Combine(DataDirectory, "backups");
+
+    /// <summary>自動バックアップを残す日数。</summary>
+    public const int DailyBackupDays = 14;
+
+    /// <summary>
+    /// その日の分がまだなければ、今の設定ファイルを backups\settings-yyyyMMdd.json に控える。古いものは DailyBackupDays 日分を残して消す。
+    /// 起動時と保存のたびに呼ぶ（1日1回だけ実際に書く）。失敗しても動作には影響しない。
+    /// </summary>
+    public void DailyBackup()
+    {
+        try
+        {
+            if (!File.Exists(FilePath)) return;
+            Directory.CreateDirectory(BackupDirectory);
+            var today = Path.Combine(BackupDirectory, $"settings-{DateTime.Now:yyyyMMdd}.json");
+            if (File.Exists(today)) return;
+            File.Copy(FilePath, today);
+            foreach (var old in Directory.GetFiles(BackupDirectory, "settings-????????.json")
+                         .OrderByDescending(f => f, StringComparer.OrdinalIgnoreCase)
+                         .Skip(DailyBackupDays))
+                File.Delete(old);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // 控えられなくても動作には影響しない
+        }
+    }
+
+    /// <summary>戻せるバックアップ（新しい順）: 毎日の自動バックアップと、インポート前の控え。</summary>
+    public static List<(DateTime At, string Label, string Path)> ListBackups()
+    {
+        var list = new List<(DateTime, string, string)>();
+        try
+        {
+            if (Directory.Exists(BackupDirectory))
+                foreach (var f in Directory.GetFiles(BackupDirectory, "settings-????????.json"))
+                    list.Add((File.GetLastWriteTime(f), "毎日の自動バックアップ", f));
+            if (Directory.Exists(DataDirectory))
+                foreach (var f in Directory.GetFiles(DataDirectory, "settings.before-*.json"))
+                    list.Add((File.GetLastWriteTime(f), "インポート・復元する前の設定", f));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+        return list.OrderByDescending(b => b.Item1).ToList();
     }
 
     /// <summary>今の設定をデータフォルダに控えておく（インポートで置き換える前など）。保存先を返す。</summary>
@@ -312,6 +366,7 @@ public sealed class SettingsStore
             File.Replace(temp, FilePath, BackupPath, ignoreMetadataErrors: true);
         else
             File.Move(temp, FilePath);
+        DailyBackup();
     }
 
     /// <param name="unreadable">ファイルの中身ではなく、読み取り自体に失敗した（使用中・アクセス拒否など）。</param>
