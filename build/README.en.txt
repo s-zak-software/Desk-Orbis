@@ -129,6 +129,12 @@ Launch apps, files, folders and URLs quickly from two rings that spread out from
   * The start-with-Windows registration is removed.
   * At the end you are asked whether to delete your settings (registered items and categories) too.
 
+- Supporting development
+  Desk-Orbis is free to use. Your support for its development is a great encouragement.
+  Right-click the notification area icon -> "Support development..." (or the button at the bottom left of Settings).
+  All features are available whether or not you support it (supporting does not unlock features or come with rewards).
+  * From Japan: OFUSE  https://ofuse.me/c3ac3f49
+
 - License
   Copyright (c) 2026 s.zak.software. All rights reserved.
   Free to use. Redistribution and modification are not permitted. See LICENSE.txt in the same folder,

@@ -62,8 +62,18 @@
                 </StackPanel>
             </DockPanel>
 
+            <DockPanel Margin="0,16,0,0">
+                <TextBlock Style="{StaticResource Glyph}" Text="&#xEB51;" />
+                <StackPanel>
+                    <TextBlock Style="{StaticResource Heading}" Text="開発の応援" />
+                    <TextBlock Style="{StaticResource Body}"
+                               Text="Desk-Orbis は無料でお使いいただけます。開発を応援していただけると励みになります（応援しなくても、すべての機能をお使いいただけます）。" />
+                    <Button Content="応援する..." HorizontalAlignment="Left" MinWidth="110" Margin="0,8,0,0" Click="Support_Click" />
+                </StackPanel>
+            </DockPanel>
+
             <TextBlock Style="{StaticResource Body}" Margin="0,18,0,0" Opacity="0.6"
-                       Text="この案内は、通知領域のアイコンを右クリック →「使い方...」でいつでも見られます。" />
+                       Text="この案内は、通知領域のアイコンを右クリック →「使い方...」でいつでも見られます（応援は「開発を応援する...」から）。" />
 
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
                 <Button Content="メニューを開いてみる" MinWidth="150" Click="OpenMenu_Click"

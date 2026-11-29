@@ -33,6 +33,13 @@
 Desk-Orbis は、1日1回 GitHub に最新版の番号を問い合わせる以外に通信しません（設定でオフにできます）。
 使い方などの情報は送りません。起動履歴は PC の中（`%APPDATA%\Desk-Orbis`）にだけ保存します。
 
+### 開発の応援
+
+Desk-Orbis は無料でお使いいただけます。開発を応援していただけると励みになります。通知領域のアイコンを右クリック →「開発を応援する...」（または設定画面の左下）から開けます。
+応援しなくても、すべての機能をお使いいただけます（応援による機能の追加やお礼の品はありません）。
+
+- 日本から: [OFUSE](https://ofuse.me/c3ac3f49)
+
 ### ライセンス
 
 Copyright (c) 2026 s.zak.software. All rights reserved.
@@ -77,6 +84,13 @@ See [build/README.en.txt](build/README.en.txt) for details (the same file is ins
 
 Apart from asking GitHub for the latest version number once a day (you can turn this off), Desk-Orbis does not connect to the internet.
 No usage information is sent. Launch history is stored only on your PC (`%APPDATA%\Desk-Orbis`).
+
+### Supporting development
+
+Desk-Orbis is free to use. Your support for its development is a great encouragement. Right-click the notification area icon → "Support development..." (or the button at the bottom left of Settings).
+All features are available whether or not you support it (supporting does not unlock features or come with rewards).
+
+- From Japan: [OFUSE](https://ofuse.me/c3ac3f49)
 
 ### License
 

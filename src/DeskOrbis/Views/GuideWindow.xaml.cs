@@ -11,15 +11,17 @@ public partial class GuideWindow : Window
 {
     private readonly Action _openMenu;
     private readonly Action _openSettings;
+    private readonly Action _openSupport;
 
     /// <param name="hotkeyText">今のホットキー（例: Alt+Space）。</param>
-    public GuideWindow(string hotkeyText, Action openMenu, Action openSettings)
+    public GuideWindow(string hotkeyText, Action openMenu, Action openSettings, Action openSupport)
     {
         InitializeComponent();
         Palette.ApplyTo(this);
         L.Apply(this);
         _openMenu = openMenu;
         _openSettings = openSettings;
+        _openSupport = openSupport;
         OpenText.Text = L.F("{0} を押すと、マウスポインターのある画面の中央に開きます（ホットキーは設定で変えられます）。", hotkeyText) + (L.IsJapanese ? "" : " ") +
                         L.T("スタートメニューやタスクバーにピン留めした Desk-Orbis のアイコン、通知領域のアイコンのクリックでも開けます。");
     }
@@ -36,6 +38,9 @@ public partial class GuideWindow : Window
         Close();
         Dispatcher.BeginInvoke(_openSettings);
     }
+
+    // 案内は閉じずに、応援の画面を前に出す（読み終えてから閉じられるように）
+    private void Support_Click(object sender, RoutedEventArgs e) => _openSupport();
 
     private void Close_Click(object sender, RoutedEventArgs e) => Close();
 }

@@ -100,7 +100,7 @@ public partial class App : Application
             notify: message => _tray?.ShowBalloon(message, warning: true));
         // スタートメニューのアプリの一覧は裏で読み込んでおく（検索ですぐ使えるように）
         if (_settings.SearchStartMenuApps) _apps.Refresh();
-        _tray = new TrayIcon(ShowMenu, OpenSettings, OpenSettingsFile, ReloadSettings, ExitApp, ShowGuide,
+        _tray = new TrayIcon(ShowMenu, OpenSettings, OpenSettingsFile, ReloadSettings, ExitApp, ShowGuide, ShowSupport,
             // 右クリックメニューが閉じてから実行する（確認や名前の入力の画面を、メニューの処理の中で開かないように）
             new ItemSetActions(() => ItemSets.List(_settings),
                 index => Dispatcher.BeginInvoke(() => SwitchItemSet(index)),
@@ -154,10 +154,27 @@ public partial class App : Application
         }
         var hotkey = HotkeyGesture.TryParse(_settings.Hotkey, out var g) ? g.Text : _settings.Hotkey;
         Palette.Apply(_settings);
-        _guide = new GuideWindow(hotkey, ShowMenu, OpenSettings);
+        _guide = new GuideWindow(hotkey, ShowMenu, OpenSettings, ShowSupport);
         _guide.Closed += (_, _) => _guide = null;
         _guide.Show();
         _guide.Activate();
+    }
+
+    private SupportWindow? _support;
+
+    /// <summary>開発の応援の案内（通知領域の「開発を応援する...」と、初回の案内から）。</summary>
+    private void ShowSupport()
+    {
+        if (_support != null)
+        {
+            _support.Activate();
+            return;
+        }
+        Palette.Apply(_settings);
+        _support = new SupportWindow();
+        _support.Closed += (_, _) => _support = null;
+        _support.Show();
+        _support.Activate();
     }
 
     // =====================================================================

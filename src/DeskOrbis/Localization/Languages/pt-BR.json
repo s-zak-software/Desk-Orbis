@@ -369,7 +369,7 @@
  "カテゴリにマウスを乗せる（または矢印キー）と中身が開き、クリック・Enter で起動します。文字を打つとそのまま検索できます（日本語入力のままでも可）。グループは Shift+クリックでまとめて起動できます。": "Passe o mouse sobre uma categoria (ou use as teclas de direção) para abri-la, e clique ou pressione Enter para iniciar. Digite para pesquisar diretamente (funciona também com o IME ativado). Use Shift+clique em um grupo para iniciar todos os seus itens.",
  "項目の追加・整理": "Adicionar e organizar itens",
  "メニュー上で右クリックすると、その場で追加・編集・削除できます。項目はドラッグで並べ替えられ、ファイルをドラッグしたまま Alt+Space で開いて落とすと登録できます。まとめて編集するときは設定画面から。": "Clique com o botão direito no menu para adicionar, editar ou excluir ali mesmo. Arraste os itens para reorganizá-los; para adicionar um arquivo, arraste-o, abra o menu com Alt+Space e solte-o. Para editar vários de uma vez, use as Configurações.",
- "この案内は、通知領域のアイコンを右クリック →「使い方...」でいつでも見られます。": "Você pode ver este guia a qualquer momento: clique com o botão direito no ícone da área de notificação → \"Como usar...\".",
+ "この案内は、通知領域のアイコンを右クリック →「使い方...」でいつでも見られます（応援は「開発を応援する...」から）。": "Você pode ver este guia a qualquer momento: clique com o botão direito no ícone da área de notificação → \"Como usar...\" (para apoiar: \"Apoiar o desenvolvimento...\").",
  "メニューを開いてみる": "Experimentar o menu",
  "設定を開く": "Abrir Configurações",
  "閉じる": "Fechar",
@@ -468,5 +468,16 @@
  "ビデオ": "Vídeos",
  "ミュージック": "Música",
  "Google マップ": "Google Maps",
- "Google 翻訳": "Google Tradutor"
+ "Google 翻訳": "Google Tradutor",
+ "開発を応援する": "Apoiar o desenvolvimento",
+ "Desk-Orbis の開発を応援していただけると励みになります。": "Seu apoio ao desenvolvimento do Desk-Orbis é um grande incentivo.",
+ "（応援しなくても、すべての機能をお使いいただけます。応援による機能の追加やお礼の品はありません）": "(Todos os recursos estão disponíveis, mesmo sem apoiar. O apoio não libera recursos nem inclui recompensas.)",
+ "日本から（OFUSE）": "Do Japão (OFUSE)",
+ "海外から（Ko-fi）": "De fora do Japão (Ko-fi)",
+ "スマートフォンで読み取れます": "Escaneie com o celular",
+ "ページを開けませんでした: {0}": "Não foi possível abrir a página: {0}",
+ "開発を応援する...": "Apoiar o desenvolvimento...",
+ "開発の応援": "Apoio ao desenvolvimento",
+ "Desk-Orbis は無料でお使いいただけます。開発を応援していただけると励みになります（応援しなくても、すべての機能をお使いいただけます）。": "O Desk-Orbis é gratuito. Seu apoio ao desenvolvimento é um grande incentivo (todos os recursos estão disponíveis, mesmo sem apoiar).",
+ "応援する...": "Apoiar..."
 }

@@ -25,7 +25,7 @@ public sealed class TrayIcon : IDisposable
     private Action? _balloonClick;
 
     public TrayIcon(Action show, Action openSettings, Action openSettingsFile, Action reload, Action exit, Action showGuide,
-        ItemSetActions itemSets)
+        Action showSupport, ItemSetActions itemSets)
     {
         var menu = new Forms.ContextMenuStrip();
         // 新しいバージョンがあるときだけ、いちばん上に出す
@@ -38,6 +38,7 @@ public sealed class TrayIcon : IDisposable
         menu.Items.Add(L.T("メニューを表示"), null, (_, _) => show());
         menu.Items.Add(L.T("設定..."), null, (_, _) => openSettings());
         menu.Items.Add(L.T("使い方..."), null, (_, _) => showGuide());
+        menu.Items.Add(L.T("開発を応援する..."), null, (_, _) => showSupport());
         menu.Items.Add(new Forms.ToolStripSeparator());
 
         // 項目セット（開くたびに一覧を作り直す）

@@ -369,7 +369,7 @@
  "カテゴリにマウスを乗せる（または矢印キー）と中身が開き、クリック・Enter で起動します。文字を打つとそのまま検索できます（日本語入力のままでも可）。グループは Shift+クリックでまとめて起動できます。": "Hover over a category (or use the arrow keys) to expand it, then click or press Enter to launch. Just start typing to search (works with Japanese input on, too). Shift+click a group to launch all its items.",
  "項目の追加・整理": "Adding and organizing items",
  "メニュー上で右クリックすると、その場で追加・編集・削除できます。項目はドラッグで並べ替えられ、ファイルをドラッグしたまま Alt+Space で開いて落とすと登録できます。まとめて編集するときは設定画面から。": "Right-click in the menu to add, edit or delete right there. Drag items to reorder them. To add a file, drag it, press Alt+Space while still dragging, and drop it on the menu. For bulk editing, use Settings.",
- "この案内は、通知領域のアイコンを右クリック →「使い方...」でいつでも見られます。": "You can see this guide anytime by right-clicking the notification area icon and choosing \"How to use...\".",
+ "この案内は、通知領域のアイコンを右クリック →「使い方...」でいつでも見られます（応援は「開発を応援する...」から）。": "You can see this guide anytime by right-clicking the notification area icon and choosing \"How to use...\" (to support development, choose \"Support development...\").",
  "メニューを開いてみる": "Try opening the menu",
  "設定を開く": "Open settings",
  "閉じる": "Close",
@@ -468,5 +468,16 @@
  "ビデオ": "Videos",
  "ミュージック": "Music",
  "Google マップ": "Google Maps",
- "Google 翻訳": "Google Translate"
+ "Google 翻訳": "Google Translate",
+ "開発を応援する": "Support development",
+ "Desk-Orbis の開発を応援していただけると励みになります。": "Your support for the development of Desk-Orbis is a great encouragement.",
+ "（応援しなくても、すべての機能をお使いいただけます。応援による機能の追加やお礼の品はありません）": "(All features are available whether or not you support it. Supporting does not unlock features or come with rewards.)",
+ "日本から（OFUSE）": "From Japan (OFUSE)",
+ "海外から（Ko-fi）": "From outside Japan (Ko-fi)",
+ "スマートフォンで読み取れます": "Scan with your smartphone",
+ "ページを開けませんでした: {0}": "Could not open the page: {0}",
+ "開発を応援する...": "Support development...",
+ "開発の応援": "Supporting development",
+ "Desk-Orbis は無料でお使いいただけます。開発を応援していただけると励みになります（応援しなくても、すべての機能をお使いいただけます）。": "Desk-Orbis is free to use. Your support for its development is a great encouragement (all features are available whether or not you support it).",
+ "応援する...": "Support..."
 }

@@ -30,6 +30,8 @@
   <ItemGroup>
     <!-- 通知領域・通知（ポップアップ）用。ウィンドウのタイトルバーは exe のアイコンが使われる -->
     <EmbeddedResource Include="Assets\DeskOrbis.ico" LogicalName="DeskOrbis.App.ico" />
+    <!-- 開発の応援の画面の QR コード（OFUSE） -->
+    <Resource Include="Assets\ofuse_qrcode.png" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1378,6 +1378,10 @@ public partial class SettingsWindow : Window
 
     private void Cancel_Click(object sender, RoutedEventArgs e) => Close();
 
+    /// <summary>開発の応援の案内（この画面の上に出す）。</summary>
+    private void Support_Click(object sender, RoutedEventArgs e) =>
+        new SupportWindow { Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner }.ShowDialog();
+
     protected override void OnClosing(CancelEventArgs e)
     {
         if (_dirty && !_closingConfirmed)

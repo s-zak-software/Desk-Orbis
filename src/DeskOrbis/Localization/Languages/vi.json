@@ -369,7 +369,7 @@
  "カテゴリにマウスを乗せる（または矢印キー）と中身が開き、クリック・Enter で起動します。文字を打つとそのまま検索できます（日本語入力のままでも可）。グループは Shift+クリックでまとめて起動できます。": "Di chuột lên danh mục (hoặc dùng phím mũi tên) để mở rộng, rồi bấm hoặc nhấn Enter để khởi chạy. Chỉ cần gõ để tìm kiếm (kể cả khi đang bật bộ gõ tiếng Nhật). Shift+bấm vào nhóm để khởi chạy tất cả mục trong đó.",
  "項目の追加・整理": "Thêm và sắp xếp mục",
  "メニュー上で右クリックすると、その場で追加・編集・削除できます。項目はドラッグで並べ替えられ、ファイルをドラッグしたまま Alt+Space で開いて落とすと登録できます。まとめて編集するときは設定画面から。": "Bấm chuột phải trong menu để thêm, chỉnh sửa hoặc xóa ngay tại chỗ. Kéo mục để sắp xếp lại. Để thêm tệp, hãy kéo tệp, nhấn Alt+Space trong khi vẫn kéo, rồi thả vào menu. Để chỉnh sửa hàng loạt, hãy dùng Cài đặt.",
- "この案内は、通知領域のアイコンを右クリック →「使い方...」でいつでも見られます。": "Bạn có thể xem hướng dẫn này bất cứ lúc nào bằng cách bấm chuột phải vào biểu tượng ở vùng thông báo và chọn \"Hướng dẫn sử dụng...\".",
+ "この案内は、通知領域のアイコンを右クリック →「使い方...」でいつでも見られます（応援は「開発を応援する...」から）。": "Bạn có thể xem hướng dẫn này bất cứ lúc nào bằng cách bấm chuột phải vào biểu tượng ở vùng thông báo và chọn \"Hướng dẫn sử dụng...\" (để ủng hộ, chọn \"Ủng hộ phát triển...\").",
  "メニューを開いてみる": "Thử mở menu",
  "設定を開く": "Mở cài đặt",
  "閉じる": "Đóng",
@@ -468,5 +468,16 @@
  "ビデオ": "Video",
  "ミュージック": "Nhạc",
  "Google マップ": "Google Maps",
- "Google 翻訳": "Google Dịch"
+ "Google 翻訳": "Google Dịch",
+ "開発を応援する": "Ủng hộ phát triển",
+ "Desk-Orbis の開発を応援していただけると励みになります。": "Sự ủng hộ của bạn dành cho việc phát triển Desk-Orbis là nguồn động viên rất lớn.",
+ "（応援しなくても、すべての機能をお使いいただけます。応援による機能の追加やお礼の品はありません）": "(Bạn có thể dùng tất cả tính năng dù có ủng hộ hay không. Việc ủng hộ không mở thêm tính năng và không kèm quà tặng.)",
+ "日本から（OFUSE）": "Từ Nhật Bản (OFUSE)",
+ "海外から（Ko-fi）": "Từ ngoài Nhật Bản (Ko-fi)",
+ "スマートフォンで読み取れます": "Có thể quét bằng điện thoại",
+ "ページを開けませんでした: {0}": "Không thể mở trang: {0}",
+ "開発を応援する...": "Ủng hộ phát triển...",
+ "開発の応援": "Ủng hộ việc phát triển",
+ "Desk-Orbis は無料でお使いいただけます。開発を応援していただけると励みになります（応援しなくても、すべての機能をお使いいただけます）。": "Desk-Orbis được sử dụng miễn phí. Sự ủng hộ của bạn cho việc phát triển là nguồn động viên rất lớn (bạn có thể dùng tất cả tính năng dù có ủng hộ hay không).",
+ "応援する...": "Ủng hộ..."
 }
