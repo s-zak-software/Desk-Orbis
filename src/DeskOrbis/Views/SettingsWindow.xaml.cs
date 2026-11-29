@@ -90,6 +90,7 @@ public partial class SettingsWindow : Window
         SettingsPathText.Text = settingsPath;
         HistoryCheck.IsChecked = work.HistoryEnabled;
         ShowRecentCheck.IsChecked = work.ShowRecent;
+        ShowFrequentCheck.IsChecked = work.ShowFrequentOnHome;
         SearchAppsCheck.IsChecked = work.SearchStartMenuApps;
         BrowseFoldersCheck.IsChecked = work.BrowseFolders;
         SwitchRunningCheck.IsChecked = work.SwitchToRunning;
@@ -123,6 +124,7 @@ public partial class SettingsWindow : Window
         Activated += (_, _) => SyncAutoStart();
         HistoryCheck.Click += (_, _) => { UpdateHistoryUi(); MarkDirty(); };
         ShowRecentCheck.Click += (_, _) => MarkDirty();
+        ShowFrequentCheck.Click += (_, _) => MarkDirty();
         SearchAppsCheck.Click += (_, _) => MarkDirty();
         BrowseFoldersCheck.Click += (_, _) => MarkDirty();
         SwitchRunningCheck.Click += (_, _) => MarkDirty();
@@ -909,7 +911,8 @@ public partial class SettingsWindow : Window
 
     /// <summary>履歴の消去は保存を待たずにすぐ行う（取り消せないため確認する）。</summary>
     /// <summary>記録しないときは「表示する」も選べないようにする。</summary>
-    private void UpdateHistoryUi() => ShowRecentCheck.IsEnabled = HistoryCheck.IsChecked == true;
+    private void UpdateHistoryUi() =>
+        ShowRecentCheck.IsEnabled = ShowFrequentCheck.IsEnabled = HistoryCheck.IsChecked == true;
 
     private void ClearHistory_Click(object sender, RoutedEventArgs e)
     {
@@ -988,6 +991,7 @@ public partial class SettingsWindow : Window
         next.HoverDelayMs = (int)HoverDelaySlider.Value;
         next.HistoryEnabled = HistoryCheck.IsChecked == true;
         next.ShowRecent = ShowRecentCheck.IsChecked == true;
+        next.ShowFrequentOnHome = ShowFrequentCheck.IsChecked == true;
         next.SearchStartMenuApps = SearchAppsCheck.IsChecked == true;
         next.BrowseFolders = BrowseFoldersCheck.IsChecked == true;
         next.SwitchToRunning = SwitchRunningCheck.IsChecked == true;

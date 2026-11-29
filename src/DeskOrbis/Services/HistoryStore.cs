@@ -6,7 +6,8 @@ using System.Text.Json;
 
 namespace DeskOrbis.Services;
 
-public sealed record HistoryEntry(string ItemId, DateTime LaunchedAt);
+/// <param name="Count">起動した回数（よく使う項目の判断に使う。以前の履歴では 0 = 1回とみなす）。</param>
+public sealed record HistoryEntry(string ItemId, DateTime LaunchedAt, int Count = 0);
 
 /// <summary>
 /// 起動履歴（F11）。%AppData%\Desk-Orbis\history.json に保存する。
@@ -38,8 +39,10 @@ public sealed class HistoryStore
     public void Record(string itemId)
     {
         if (string.IsNullOrEmpty(itemId)) return;
+        var previous = _entries.FirstOrDefault(e => e.ItemId == itemId);
+        int count = previous == null ? 1 : Math.Max(1, previous.Count) + 1;
         _entries.RemoveAll(e => e.ItemId == itemId);
-        _entries.Insert(0, new HistoryEntry(itemId, DateTime.Now));
+        _entries.Insert(0, new HistoryEntry(itemId, DateTime.Now, count));
         if (_entries.Count > MaxEntries) _entries.RemoveRange(MaxEntries, _entries.Count - MaxEntries);
         Save();
     }

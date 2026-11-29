@@ -38,6 +38,9 @@ public sealed class AppSettings
     /// <summary>起動中のアプリに印を付け、クリックで新しく起動せずにそのウィンドウへ切り替える。</summary>
     public bool SwitchToRunning { get; set; } = true;
 
+    /// <summary>ホーム（カテゴリを選ぶ前）に、よく使う項目を外側のリングに並べる（履歴の記録がオンのとき）。</summary>
+    public bool ShowFrequentOnHome { get; set; } = true;
+
     /// <summary>円（背景）の色 "#RRGGBB"。</summary>
     public string DiscColor { get; set; } = AppearancePresets.DefaultDiscColor;
 

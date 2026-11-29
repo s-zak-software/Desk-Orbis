@@ -343,8 +343,11 @@ public partial class OrbitWindow : Window
 
         BuildCategoryNodes(_getSettings());
         ClearItems();
-        SetNow(_discScale, ScaleTransform.ScaleXProperty, DiscRadiusHome / DiscRadiusFull);
-        SetNow(_discScale, ScaleTransform.ScaleYProperty, DiscRadiusHome / DiscRadiusFull);
+        BuildHomeNodes();
+        _homeLayer.Visibility = Visibility.Collapsed;
+        UpdateHomeLayer();
+        SetNow(_discScale, ScaleTransform.ScaleXProperty, HomeDiscScale);
+        SetNow(_discScale, ScaleTransform.ScaleYProperty, HomeDiscScale);
         UpdateHub();
 
         SetNow(Root, OpacityProperty, 0);
@@ -641,6 +644,7 @@ public partial class OrbitWindow : Window
 
         InitEffects();
         InitDrag();
+        InitHome();
         Root.Children.Add(_message);
     }
 
@@ -1609,7 +1613,7 @@ public partial class OrbitWindow : Window
         ResetGroupMode();
         if (prev != null) ApplyCategoryStyle(prev);
         ClearItems();
-        AnimateDisc(DiscRadiusHome / DiscRadiusFull);
+        AnimateDisc(HomeDiscScale);
         RefreshFocus();
     }
 
@@ -2273,7 +2277,7 @@ public partial class OrbitWindow : Window
     {
         if (!_searchActive) return;
         ResetSearch();
-        AnimateDisc(DiscRadiusHome / DiscRadiusFull);
+        AnimateDisc(HomeDiscScale);
         RefreshFocus();
         FocusForTyping();
     }
@@ -2290,6 +2294,7 @@ public partial class OrbitWindow : Window
 
     private void SetRingsVisible(bool visible)
     {
+        if (!visible) _homeLayer.Visibility = Visibility.Collapsed;
         var v = visible ? Visibility.Visible : Visibility.Collapsed;
         _innerLayer.Visibility = visible && !InGroupMode ? Visibility.Visible : Visibility.Collapsed;
         _innerItemsLayer.Visibility = visible && InGroupMode ? Visibility.Visible : Visibility.Collapsed;
@@ -2542,7 +2547,7 @@ public partial class OrbitWindow : Window
         }
         else
         {
-            if (prev != null) AnimateDisc(DiscRadiusHome / DiscRadiusFull);
+            if (prev != null) AnimateDisc(HomeDiscScale);
             _level = Level.Home;
             RefreshFocus();
         }
@@ -2859,6 +2864,7 @@ public partial class OrbitWindow : Window
         LayoutInnerItems();
         LayoutOuter();
         UpdateHub();
+        UpdateHomeLayer();
     }
 
     private void ApplyCategoryStyle(CategoryNode node)

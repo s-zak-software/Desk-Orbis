@@ -155,6 +155,8 @@
                         <TextBlock Text="履歴" FontWeight="SemiBold" FontSize="15" Margin="0,28,0,0" />
                         <CheckBox x:Name="HistoryCheck" Content="起動した項目を履歴に記録する"
                                   Margin="0,8,0,0" />
+                        <CheckBox x:Name="ShowFrequentCheck" Content="ホームに、よく使う項目を表示する（最大6件。起動の回数から選びます）"
+                                  Margin="28,6,0,0" />
                         <CheckBox x:Name="ShowRecentCheck" Content="検索欄に「最近使った項目」を表示する"
                                   Margin="28,6,0,0" />
                         <TextBlock TextWrapping="Wrap" Opacity="0.7" Margin="56,2,0,0"
