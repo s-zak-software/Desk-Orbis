@@ -68,7 +68,7 @@ public partial class App : Application
             notify: message => _tray?.ShowBalloon(message, warning: true));
         // スタートメニューのアプリの一覧は裏で読み込んでおく（検索ですぐ使えるように）
         if (_settings.SearchStartMenuApps) _apps.Refresh();
-        _tray = new TrayIcon(ShowMenu, OpenSettings, OpenSettingsFile, ReloadSettings, ExitApp);
+        _tray = new TrayIcon(ShowMenu, OpenSettings, OpenSettingsFile, ReloadSettings, ExitApp, ShowGuide);
         _hotkey = new HotkeyManager();
         _hotkey.Pressed += ToggleMenu;
 
@@ -88,8 +88,34 @@ public partial class App : Application
         else if (Array.Exists(e.Args, a => a.Equals("--menu", StringComparison.OrdinalIgnoreCase)))
             ShowMenu();
 
+        // 初めての起動: 案内を表示する（1回だけ）
+        if (!_settings.GuideShown && !quiet)
+        {
+            var next = SettingsStore.Clone(_settings);
+            next.GuideShown = true;
+            ApplySettings(next);
+            ShowGuide();
+        }
+
         // 常駐アプリなので、起動後の想定外の例外では落とさない（起動途中の例外は OnStartup で扱う）
         DispatcherUnhandledException += OnUnhandledException;
+    }
+
+    private GuideWindow? _guide;
+
+    /// <summary>初回の案内（通知領域の「使い方...」からも）。</summary>
+    private void ShowGuide()
+    {
+        if (_guide != null)
+        {
+            _guide.Activate();
+            return;
+        }
+        var hotkey = HotkeyGesture.TryParse(_settings.Hotkey, out var g) ? g.Text : _settings.Hotkey;
+        _guide = new GuideWindow(hotkey, ShowMenu, OpenSettings);
+        _guide.Closed += (_, _) => _guide = null;
+        _guide.Show();
+        _guide.Activate();
     }
 
     // =====================================================================

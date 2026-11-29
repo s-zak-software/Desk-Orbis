@@ -1,0 +1,75 @@
+<Window x:Class="DeskOrbis.Views.GuideWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Desk-Orbis へようこそ"
+        Width="560"
+        SizeToContent="Height"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterScreen"
+        ThemeMode="Dark"
+        Background="#FF1E2126"
+        FontFamily="Yu Gothic UI, Segoe UI">
+    <Window.Resources>
+        <Style x:Key="Glyph" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets" />
+            <Setter Property="FontSize" Value="18" />
+            <Setter Property="Foreground" Value="#FF5AB0FF" />
+            <Setter Property="Width" Value="34" />
+            <Setter Property="VerticalAlignment" Value="Top" />
+            <Setter Property="Margin" Value="0,2,0,0" />
+        </Style>
+        <Style x:Key="Heading" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style x:Key="Body" TargetType="TextBlock">
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="Opacity" Value="0.8" />
+            <Setter Property="Margin" Value="0,3,0,0" />
+            <Setter Property="LineHeight" Value="20" />
+        </Style>
+    </Window.Resources>
+    <Border Background="#FF1E2126" Padding="26,22">
+        <StackPanel>
+            <TextBlock Text="Desk-Orbis へようこそ" FontSize="22" FontWeight="SemiBold" />
+            <TextBlock Style="{StaticResource Body}" Margin="0,6,0,0"
+                       Text="アプリ・ファイル・フォルダ・URL を、円形のメニューから素早く開けるランチャーです。" />
+
+            <DockPanel Margin="0,22,0,0">
+                <TextBlock Style="{StaticResource Glyph}" Text="&#xE765;" />
+                <StackPanel>
+                    <TextBlock Style="{StaticResource Heading}" Text="開き方" />
+                    <TextBlock Style="{StaticResource Body}" x:Name="OpenText" />
+                </StackPanel>
+            </DockPanel>
+
+            <DockPanel Margin="0,16,0,0">
+                <TextBlock Style="{StaticResource Glyph}" Text="&#xE8B0;" />
+                <StackPanel>
+                    <TextBlock Style="{StaticResource Heading}" Text="使い方" />
+                    <TextBlock Style="{StaticResource Body}"
+                               Text="カテゴリにマウスを乗せる（または矢印キー）と中身が開き、クリック・Enter で起動します。文字を打つとそのまま検索できます（日本語入力のままでも可）。グループは Shift+クリックでまとめて起動できます。" />
+                </StackPanel>
+            </DockPanel>
+
+            <DockPanel Margin="0,16,0,0">
+                <TextBlock Style="{StaticResource Glyph}" Text="&#xE710;" />
+                <StackPanel>
+                    <TextBlock Style="{StaticResource Heading}" Text="項目の追加・整理" />
+                    <TextBlock Style="{StaticResource Body}"
+                               Text="メニュー上で右クリックすると、その場で追加・編集・削除できます。項目はドラッグで並べ替えられ、ファイルをドラッグしたまま Alt+Space で開いて落とすと登録できます。まとめて編集するときは設定画面から。" />
+                </StackPanel>
+            </DockPanel>
+
+            <TextBlock Style="{StaticResource Body}" Margin="0,18,0,0" Opacity="0.6"
+                       Text="この案内は、通知領域のアイコンを右クリック →「使い方...」でいつでも見られます。" />
+
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+                <Button Content="メニューを開いてみる" MinWidth="150" Click="OpenMenu_Click"
+                        Style="{DynamicResource AccentButtonStyle}" />
+                <Button Content="設定を開く" MinWidth="110" Margin="8,0,0,0" Click="OpenSettings_Click" />
+                <Button Content="閉じる" MinWidth="90" Margin="8,0,0,0" IsCancel="True" Click="Close_Click" />
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</Window>

@@ -56,6 +56,12 @@ public sealed class AppSettings
     /// <summary>操作音（メニューを開く・起動する）。</summary>
     public bool Sounds { get; set; }
 
+    /// <summary>
+    /// 初回の案内を表示済みか。初めての起動（初期設定を作ったとき）だけ false にして案内を出す。
+    /// 以前の設定ファイルにはこの項目が無いので、既定は true（更新した人には出さない）。
+    /// </summary>
+    public bool GuideShown { get; set; } = true;
+
     /// <summary>項目を起動するときの演出。</summary>
     public LaunchEffect LaunchEffect { get; set; } = LaunchEffect.ShootingStar;
 

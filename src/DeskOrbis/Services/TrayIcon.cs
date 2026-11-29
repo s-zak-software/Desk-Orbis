@@ -9,11 +9,12 @@ public sealed class TrayIcon : IDisposable
 {
     private readonly Forms.NotifyIcon _icon;
 
-    public TrayIcon(Action show, Action openSettings, Action openSettingsFile, Action reload, Action exit)
+    public TrayIcon(Action show, Action openSettings, Action openSettingsFile, Action reload, Action exit, Action showGuide)
     {
         var menu = new Forms.ContextMenuStrip();
         menu.Items.Add("メニューを表示", null, (_, _) => show());
         menu.Items.Add("設定...", null, (_, _) => openSettings());
+        menu.Items.Add("使い方...", null, (_, _) => showGuide());
         menu.Items.Add(new Forms.ToolStripSeparator());
 
         // 状態はタスクマネージャーからも変わるため、開くたびにレジストリから読み直す

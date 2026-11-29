@@ -10,6 +10,7 @@ public static class DefaultSettings
     {
         var s = new AppSettings
         {
+            GuideShown = false, // 初めての起動: 案内を出す
             Categories = new List<Category>
             {
                 new() { Id = "web",     Name = "Web",      Glyph = "\uE774", Slot = 0 },

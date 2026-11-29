@@ -1,0 +1,38 @@
+using System;
+using System.Windows;
+
+namespace DeskOrbis.Views;
+
+/// <summary>
+/// 初回の案内（「Desk-Orbis へようこそ」）。初めて起動したときに1回だけ表示し、通知領域の「使い方...」からいつでも開ける。
+/// </summary>
+public partial class GuideWindow : Window
+{
+    private readonly Action _openMenu;
+    private readonly Action _openSettings;
+
+    /// <param name="hotkeyText">今のホットキー（例: Alt+Space）。</param>
+    public GuideWindow(string hotkeyText, Action openMenu, Action openSettings)
+    {
+        InitializeComponent();
+        _openMenu = openMenu;
+        _openSettings = openSettings;
+        OpenText.Text = $"{hotkeyText} を押すと、マウスポインターのある画面の中央に開きます（ホットキーは設定で変えられます）。" +
+                        "スタートメニューやタスクバーにピン留めした Desk-Orbis のアイコン、通知領域のアイコンのクリックでも開けます。";
+    }
+
+    private void OpenMenu_Click(object sender, RoutedEventArgs e)
+    {
+        Close();
+        // 案内を閉じてからメニューを開く（案内が前面に残らないように）
+        Dispatcher.BeginInvoke(_openMenu);
+    }
+
+    private void OpenSettings_Click(object sender, RoutedEventArgs e)
+    {
+        Close();
+        Dispatcher.BeginInvoke(_openSettings);
+    }
+
+    private void Close_Click(object sender, RoutedEventArgs e) => Close();
+}
