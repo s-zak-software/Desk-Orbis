@@ -52,30 +52,30 @@ public partial class OrbitWindow : Window
     /// <summary>カテゴリ配置の優先順: 上→右→下→左→右上→右下→左下→左上。</summary>
     private static readonly int[] SlotPriority = { 0, 2, 4, 6, 1, 3, 5, 7 };
 
-    // ---- 配色（ダーク基調） ----
-    private static readonly SolidColorBrush DiscStroke = MakeBrush("#30FFFFFF");
-    private static readonly SolidColorBrush OrbitLine = MakeBrush("#22FFFFFF");
-    private static readonly SolidColorBrush NodeFill = MakeBrush("#FF252931");
-    private static readonly SolidColorBrush NodeStroke = MakeBrush("#38FFFFFF");
-    private static readonly SolidColorBrush HoverFill = MakeBrush("#FF363D4C");
-    private static readonly SolidColorBrush HoverStroke = MakeBrush("#80FFFFFF");
-    private static readonly SolidColorBrush Accent = MakeBrush("#FF5AB0FF");
-    private static readonly SolidColorBrush SelectedFill = MakeBrush("#FF1D3350");   // 展開中だがフォーカスは外周
-    private static readonly SolidColorBrush FocusFill = MakeBrush("#FF2F6FDB");      // キーボード/操作の対象
-    private static readonly SolidColorBrush FocusStroke = MakeBrush("#FFB8DCFF");
-    private static readonly SolidColorBrush FocusRingStroke = MakeBrush("#B35AB0FF");
-    private static readonly SolidColorBrush TextMain = MakeBrush("#FFE6EAF0");
-    private static readonly SolidColorBrush TextDim = MakeBrush("#FF8C95A3");
-    private static readonly SolidColorBrush TextOnFocus = MakeBrush("#FFFFFFFF");
-    private static readonly SolidColorBrush ErrorFill = MakeBrush("#F03A1F22");
-    private static readonly SolidColorBrush ErrorText = MakeBrush("#FFFFB4AB");
-    private static readonly SolidColorBrush InfoFill = MakeBrush("#F0222A36");
-    private static readonly SolidColorBrush GroupStroke = MakeBrush("#995AB0FF");
-    private static readonly SolidColorBrush SpokeStroke = MakeBrush("#405AB0FF");      // 線の下地（薄く）
-    private static readonly SolidColorBrush SpokeFlowStroke = MakeBrush("#D08CCBFF");  // 流れる光の粒
+    // ---- 配色（ダーク／ライトは Palette で切り替える。ブラシは共有で、色だけが変わる） ----
+    private static SolidColorBrush DiscStroke => Palette.DiscStroke;
+    private static SolidColorBrush OrbitLine => Palette.OrbitLine;
+    private static SolidColorBrush NodeFill => Palette.NodeFill;
+    private static SolidColorBrush NodeStroke => Palette.NodeStroke;
+    private static SolidColorBrush HoverFill => Palette.HoverFill;
+    private static SolidColorBrush HoverStroke => Palette.HoverStroke;
+    private static SolidColorBrush Accent => Palette.Accent;
+    private static SolidColorBrush SelectedFill => Palette.SelectedFill;
+    private static SolidColorBrush FocusFill => Palette.FocusFill;
+    private static SolidColorBrush FocusStroke => Palette.FocusStroke;
+    private static SolidColorBrush FocusRingStroke => Palette.FocusRingStroke;
+    private static SolidColorBrush TextMain => Palette.TextMain;
+    private static SolidColorBrush TextDim => Palette.TextDim;
+    private static SolidColorBrush TextOnFocus => Palette.TextOnFocus;
+    private static SolidColorBrush ErrorFill => Palette.ErrorFill;
+    private static SolidColorBrush ErrorText => Palette.ErrorText;
+    private static SolidColorBrush InfoFill => Palette.InfoFill;
+    private static SolidColorBrush GroupStroke => Palette.GroupStroke;
+    private static SolidColorBrush SpokeStroke => Palette.SpokeStroke;
+    private static SolidColorBrush SpokeFlowStroke => Palette.SpokeFlowStroke;
+    private static SolidColorBrush TrailFill => Palette.TrailFill;
     private const double SpokeDashPeriod = 5;      // 粒の間隔（線の太さの倍数）
     private const double SpokeFlowMs = 450;        // 粒が1間隔ぶん進む時間
-    private static readonly SolidColorBrush TrailFill = MakeBrush("#F0222731");
     private static readonly FontFamily IconFont = new("Segoe Fluent Icons, Segoe MDL2 Assets");
     private static readonly DropShadowEffect FocusGlow = MakeGlow();
 
@@ -255,7 +255,7 @@ public partial class OrbitWindow : Window
     private readonly HistoryStore _history;
     private readonly AppCatalog _apps;
     private readonly RunningApps _running = new();
-    private static readonly SolidColorBrush RunningDot = MakeBrush("#FF8CCBFF");
+    private static SolidColorBrush RunningDot => Palette.RunningDot;
     /// <summary>メニューが閉じているときの知らせ（通知領域の通知）。</summary>
     private readonly Action<string> _notify;
     private const int MaxAppResults = 20;
@@ -343,6 +343,7 @@ public partial class OrbitWindow : Window
         _outerTween.Jump(0);
         _innerTween.Jump(0);
 
+        Palette.Apply(_getSettings());
         BuildCategoryNodes(_getSettings());
         ClearItems();
         BuildHomeNodes();
@@ -518,7 +519,7 @@ public partial class OrbitWindow : Window
 
         // 背景ディスク（ホームでは縮小、カテゴリ選択で拡大）
         _disc.Width = _disc.Height = DiscRadiusFull * 2;
-        _disc.Fill = BuildDiscFill(AppearancePresets.DefaultDiscColor, 95);
+        _disc.Fill = BuildDiscFill(AppearancePresets.DefaultDiscColor, 95, AppearancePresets.DefaultDiscColor);
         _disc.Stroke = DiscStroke;
         _disc.StrokeThickness = 1;
         _disc.RenderTransform = _discScale;
@@ -3164,17 +3165,19 @@ public partial class OrbitWindow : Window
     private void ApplyAppearance()
     {
         var s = _getSettings();
-        _disc.Fill = BuildDiscFill(s.DiscColor, s.DiscOpacity);
+        _disc.Fill = Palette.IsLight
+            ? BuildDiscFill(s.DiscColorLight, s.DiscOpacity, AppearancePresets.DefaultLightDiscColor)
+            : BuildDiscFill(s.DiscColor, s.DiscOpacity, AppearancePresets.DefaultDiscColor);
         _starLayer.Visibility = s.StarEffect ? Visibility.Visible : Visibility.Collapsed;
         if (s.StarEffect && s.Animation) StartStars();
         else StopStars();
     }
 
     /// <summary>円の塗り。中心をわずかに明るくしたグラデーションで奥行きを出す。</summary>
-    private static Brush BuildDiscFill(string color, int opacityPercent)
+    private static Brush BuildDiscFill(string color, int opacityPercent, string fallback)
     {
         if (!AppearancePresets.TryParseRgb(color, out var r, out var g, out var b))
-            AppearancePresets.TryParseRgb(AppearancePresets.DefaultDiscColor, out r, out g, out b);
+            AppearancePresets.TryParseRgb(fallback, out r, out g, out b);
         byte a = (byte)Math.Round(Math.Clamp(opacityPercent, 50, 100) * 2.55);
         static byte Lighten(byte v) => (byte)Math.Min(255, v + (255 - v) * 0.08);
 
@@ -3220,12 +3223,10 @@ public partial class OrbitWindow : Window
         }
 
         // またたく小さな星
-        var tints = new[] { Color.FromRgb(0xFF, 0xFF, 0xFF), Color.FromRgb(0xCF, 0xE3, 0xFF), Color.FromRgb(0xFF, 0xF1, 0xD6) };
         for (int i = 0; i < StarCount; i++)
         {
             double d = 0.9 + rng.NextDouble() * 1.8;
-            var brush = new SolidColorBrush(tints[rng.Next(tints.Length)]);
-            brush.Freeze();
+            var brush = Palette.StarTints[rng.Next(Palette.StarTints.Length)]; // 配色で色が変わる
             var star = new Ellipse { Width = d, Height = d, Fill = brush };
             var p = RandomPoint(4);
             Place(star, p.X - d / 2, p.Y - d / 2);
@@ -3247,8 +3248,7 @@ public partial class OrbitWindow : Window
         for (int i = 0; i < GlintCount; i++)
         {
             double len = 9 + rng.NextDouble() * 7;
-            var glow = new SolidColorBrush(Color.FromRgb(0xE8, 0xF2, 0xFF));
-            glow.Freeze();
+            var glow = Palette.Glint;
             var g = new Canvas { Width = len * 2, Height = len * 2 };
             g.Children.Add(new Line { X1 = 0, Y1 = len, X2 = len * 2, Y2 = len, Stroke = glow, StrokeThickness = 0.8, Opacity = 0.8 });
             g.Children.Add(new Line { X1 = len, Y1 = 0, X2 = len, Y2 = len * 2, Stroke = glow, StrokeThickness = 0.8, Opacity = 0.8 });

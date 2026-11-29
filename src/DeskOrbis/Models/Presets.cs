@@ -62,6 +62,21 @@ public static class AppearancePresets
         ("ワインレッド", "#2A1218"),
     };
 
+    public const string DefaultLightDiscColor = "#EEF2F8";
+
+    /// <summary>ライト配色の円の色（明るい空・月の光のような淡い色）。</summary>
+    public static readonly IReadOnlyList<(string Name, string Color)> LightDiscColors = new[]
+    {
+        ("パール（既定）", DefaultLightDiscColor),
+        ("ホワイト", "#FAFBFC"),
+        ("ミスト", "#E3E9F0"),
+        ("昼の空", "#E2EEFB"),
+        ("ラベンダー", "#EDE8F8"),
+        ("ミント", "#E5F3EE"),
+        ("朝焼け", "#FAEDE6"),
+        ("さくら", "#F9E8EE"),
+    };
+
     /// <summary>"#RRGGBB" または "RRGGBB" を読み取る。</summary>
     public static bool TryParseRgb(string? text, out byte r, out byte g, out byte b)
     {

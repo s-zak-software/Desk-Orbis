@@ -20,8 +20,8 @@ public sealed record RecentItem(LaunchItem Item, string Location, DateTime Launc
 public partial class SearchPanel : UserControl
 {
     private static readonly FontFamily IconFont = new("Segoe Fluent Icons, Segoe MDL2 Assets");
-    private static readonly Brush TextMain = Frozen(Color.FromRgb(0xE6, 0xEA, 0xF0));
-    private static readonly Brush TextDim = Frozen(Color.FromRgb(0xA3, 0xAB, 0xB8));
+    private static Brush TextMain => Palette.TextMain;
+    private static Brush TextDim => Palette.TextDim;
     private const int PageSize = 7;
 
     private Func<AppSettings>? _getSettings;

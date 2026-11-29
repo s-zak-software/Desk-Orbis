@@ -22,6 +22,7 @@ public partial class ItemEditDialog : Window
     public ItemEditDialog(LaunchItem? existing, IReadOnlyList<Container> containers, string defaultCategoryId, string? defaultGroupId)
     {
         InitializeComponent();
+        Palette.ApplyTo(this);
         _existing = existing;
         // Id が空の項目を渡したときは、入力済みの状態からの「追加」（スタートメニューのアプリの登録など）
         Title = existing == null || existing.Id.Length == 0 ? "項目の追加" : "項目の編集";

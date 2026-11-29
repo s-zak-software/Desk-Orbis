@@ -17,6 +17,7 @@ public partial class CategoryEditDialog : Window
     public CategoryEditDialog(Category? existing, int slot)
     {
         InitializeComponent();
+        Palette.ApplyTo(this);
         Title = existing == null ? "カテゴリの追加" : "カテゴリの編集";
         DirectionText.Text = DirectionNames[slot];
         NameBox.Text = existing?.Name ?? "";
@@ -30,6 +31,7 @@ public partial class CategoryEditDialog : Window
     public CategoryEditDialog(string title, string location, string? name, string? glyph)
     {
         InitializeComponent();
+        Palette.ApplyTo(this);
         Title = title;
         DirectionLabel.Text = "場所";
         DirectionText.Text = location;

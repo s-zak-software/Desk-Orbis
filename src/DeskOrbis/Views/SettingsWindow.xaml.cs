@@ -69,6 +69,7 @@ public partial class SettingsWindow : Window
         Func<AppSettings, (bool Ok, string Message)> import, Action reopen)
     {
         InitializeComponent();
+        Palette.ApplyTo(this);
         _work = work;
         _apply = apply;
         _suspendHotkey = suspendHotkey;
@@ -96,8 +97,17 @@ public partial class SettingsWindow : Window
         SwitchRunningCheck.IsChecked = work.SwitchToRunning;
         UpdateHistoryUi();
         UpdateHistoryCount();
+        _discDark = AppearancePresets.Normalize(work.DiscColor) ?? AppearancePresets.DefaultDiscColor;
+        _discLight = AppearancePresets.Normalize(work.DiscColorLight) ?? AppearancePresets.DefaultLightDiscColor;
+        foreach (var (theme, label) in new[] { (ColorTheme.Dark, "ダーク"), (ColorTheme.Light, "ライト"), (ColorTheme.System, "Windows の設定に合わせる") })
+            ThemeBox.Items.Add(new ComboBoxItem { Content = label, Tag = theme });
+        ThemeBox.SelectedItem = ThemeBox.Items.Cast<ComboBoxItem>().FirstOrDefault(i => (ColorTheme)i.Tag == work.Theme) ?? ThemeBox.Items[0];
+        // 円の色は、今の配色の分から見せる
+        _discEditingLight = Palette.ResolveLight(work.Theme);
+        (_discEditingLight ? DiscLightRadio : DiscDarkRadio).IsChecked = true;
         BuildDiscColorPresets();
-        DiscColorBox.Text = AppearancePresets.Normalize(work.DiscColor) ?? AppearancePresets.DefaultDiscColor;
+        DiscColorBox.Text = _discEditingLight ? _discLight : _discDark;
+        _themeUiReady = true;
         DiscOpacitySlider.Value = Math.Clamp(work.DiscOpacity, 50, 100);
         MenuScaleSlider.Value = Math.Clamp(work.MenuScale, 80, 130);
         MenuScaleText.Text = $"{(int)MenuScaleSlider.Value} %";
@@ -751,7 +761,7 @@ public partial class SettingsWindow : Window
             ? (n > 0 ? $"{n} 件（削除）" : "—")
             : $"{n} 件";
         _countTexts[slot].Foreground = _slots[slot] == null && n > 0
-            ? new SolidColorBrush(Color.FromRgb(0xFF, 0x8A, 0x80))
+            ? Palette.DialogError
             : DefaultTextBrush();
     }
 
@@ -847,7 +857,7 @@ public partial class SettingsWindow : Window
 
     private void ShowHotkeyError(string message)
     {
-        HotkeyMessage.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0x8A, 0x80));
+        HotkeyMessage.Foreground = Palette.DialogError;
         HotkeyMessage.Text = message;
     }
 
@@ -874,7 +884,7 @@ public partial class SettingsWindow : Window
     {
         DiscColorPresets.Children.Clear();
         _discSwatches.Clear();
-        foreach (var (name, color) in AppearancePresets.DiscColors)
+        foreach (var (name, color) in _discEditingLight ? AppearancePresets.LightDiscColors : AppearancePresets.DiscColors)
         {
             AppearancePresets.TryParseRgb(color, out var r, out var g, out var b);
             var swatch = new Border
@@ -916,6 +926,7 @@ public partial class SettingsWindow : Window
     {
         bool on = SelectedSoundTheme != null;
         SoundVolumePanel.IsEnabled = on;
+        SoundVolumePanel.Opacity = on ? 1 : 0.45; // ライト配色のスライダーは無効でも色が残るため、薄くして分かるように
         SoundScenesPanel.IsEnabled = on;
         SoundVolumeText.Text = $"{(int)SoundVolumeSlider.Value} %";
     }
@@ -986,9 +997,56 @@ public partial class SettingsWindow : Window
         if (normalized != null && AppearancePresets.TryParseRgb(normalized, out var r, out var g, out var b))
             DiscColorPreview.Background = new SolidColorBrush(Color.FromArgb((byte)Math.Round(DiscOpacitySlider.Value * 2.55), r, g, b));
         foreach (var s in _discSwatches)
-            s.BorderBrush = (string)s.Tag == normalized
-                ? new SolidColorBrush(Color.FromRgb(0x5A, 0xB0, 0xFF))
-                : new SolidColorBrush(Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF));
+            s.BorderBrush = (string)s.Tag == normalized ? Palette.Accent : Palette.DialogOutline;
+    }
+
+    // ---- 配色 ----
+
+    /// <summary>円の色（ダーク用・ライト用）。入力欄には、選んでいる方を出す。</summary>
+    private string _discDark = AppearancePresets.DefaultDiscColor;
+    private string _discLight = AppearancePresets.DefaultLightDiscColor;
+    private bool _discEditingLight;
+    private bool _themeUiReady;
+
+    /// <summary>入力欄の色を、編集中の方（ダーク用／ライト用）へ書き戻す。読めない入力なら書き戻さない。</summary>
+    private void StoreDiscColorText()
+    {
+        var normalized = AppearancePresets.Normalize(DiscColorBox.Text);
+        if (normalized == null) return;
+        if (_discEditingLight) _discLight = normalized;
+        else _discDark = normalized;
+    }
+
+    private void SwitchDiscVariant(bool light)
+    {
+        if (light == _discEditingLight) return;
+        StoreDiscColorText();
+        _discEditingLight = light;
+        BuildDiscColorPresets();
+        DiscColorBox.Text = light ? _discLight : _discDark; // 書き換えで MarkDirty されるが、値は変わらない
+        UpdateDiscColorUi();
+    }
+
+    private void DiscVariant_Checked(object sender, RoutedEventArgs e)
+    {
+        if (!_themeUiReady) return;
+        bool wasDirty = _dirty;
+        SwitchDiscVariant(DiscLightRadio.IsChecked == true);
+        if (!wasDirty)
+        {
+            // 見る方を切り替えただけでは「未保存の変更」にしない
+            _dirty = false;
+            StatusText.Text = "";
+        }
+    }
+
+    private void ThemeBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        e.Handled = true; // タブの切り替えとして扱われないように
+        if (!_themeUiReady || ThemeBox.SelectedItem is not ComboBoxItem { Tag: ColorTheme theme }) return;
+        MarkDirty();
+        // 円の色は、選んだ配色で実際に使う方を見せる
+        (Palette.ResolveLight(theme) ? DiscLightRadio : DiscDarkRadio).IsChecked = true;
     }
 
     // ---- 履歴 ----
@@ -1086,7 +1144,10 @@ public partial class SettingsWindow : Window
         next.SearchStartMenuApps = SearchAppsCheck.IsChecked == true;
         next.BrowseFolders = BrowseFoldersCheck.IsChecked == true;
         next.SwitchToRunning = SwitchRunningCheck.IsChecked == true;
-        next.DiscColor = AppearancePresets.Normalize(DiscColorBox.Text) ?? _work.DiscColor;
+        StoreDiscColorText();
+        next.DiscColor = _discDark;
+        next.DiscColorLight = _discLight;
+        if (ThemeBox.SelectedItem is ComboBoxItem { Tag: ColorTheme colorTheme }) next.Theme = colorTheme;
         next.DiscOpacity = (int)DiscOpacitySlider.Value;
         next.MenuScale = (int)MenuScaleSlider.Value;
         if (SoundThemeBox.SelectedItem is ComboBoxItem { Tag: SoundTheme soundTheme })

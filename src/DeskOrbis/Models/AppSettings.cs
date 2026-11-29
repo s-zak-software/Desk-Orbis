@@ -44,6 +44,12 @@ public sealed class AppSettings
     /// <summary>円（背景）の色 "#RRGGBB"。</summary>
     public string DiscColor { get; set; } = AppearancePresets.DefaultDiscColor;
 
+    /// <summary>配色（ダーク／ライト／Windows の設定に合わせる）。</summary>
+    public ColorTheme Theme { get; set; } = ColorTheme.Dark;
+
+    /// <summary>ライト配色のときの円（背景）の色（#RRGGBB）。ダーク配色のときは DiscColor。</summary>
+    public string DiscColorLight { get; set; } = AppearancePresets.DefaultLightDiscColor;
+
     /// <summary>円（背景）の不透明度（50〜100%）。</summary>
     public int DiscOpacity { get; set; } = 95;
 
@@ -101,6 +107,15 @@ public enum LaunchEffect
     ShootingStar,
     /// <summary>上の3つから毎回ランダム。</summary>
     Random,
+}
+
+/// <summary>配色。</summary>
+public enum ColorTheme
+{
+    Dark,
+    Light,
+    /// <summary>Windows の「アプリ モード」（ライト／ダーク）に合わせる。</summary>
+    System,
 }
 
 /// <summary>操作音の種類（どれも宇宙・神秘的な雰囲気の音を、その場で波形から作る）。</summary>

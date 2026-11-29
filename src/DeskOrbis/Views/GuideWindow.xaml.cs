@@ -15,6 +15,7 @@ public partial class GuideWindow : Window
     public GuideWindow(string hotkeyText, Action openMenu, Action openSettings)
     {
         InitializeComponent();
+        Palette.ApplyTo(this);
         _openMenu = openMenu;
         _openSettings = openSettings;
         OpenText.Text = $"{hotkeyText} を押すと、マウスポインターのある画面の中央に開きます（ホットキーは設定で変えられます）。" +

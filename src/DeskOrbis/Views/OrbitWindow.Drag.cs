@@ -65,7 +65,7 @@ public partial class OrbitWindow
     };
     private readonly Line _dropGap = new()
     {
-        Stroke = MakeBrush("#FFB8DCFF"), StrokeThickness = 3, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
+        Stroke = Palette.DropLine, StrokeThickness = 3, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
         Visibility = Visibility.Collapsed, Effect = MakeGlow(),
     };
     private readonly Border _dropHint = new()

@@ -1,6 +1,7 @@
 <Window x:Class="DeskOrbis.Views.SettingsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:v="clr-namespace:DeskOrbis.Views"
         Title="Desk-Orbis 設定"
         Width="940"
         Height="640"
@@ -8,9 +9,9 @@
         MinHeight="500"
         WindowStartupLocation="CenterScreen"
         ThemeMode="Dark"
-        Background="#FF1E2126"
+        Background="{x:Static v:Palette.DialogBackground}"
         FontFamily="Yu Gothic UI, Segoe UI">
-    <Border Background="#FF1E2126" Padding="16">
+    <Border Background="{x:Static v:Palette.DialogBackground}" Padding="16">
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="*" />
@@ -120,14 +121,26 @@
                         </StackPanel>
 
                         <TextBlock Text="見た目" FontWeight="SemiBold" FontSize="15" Margin="0,28,0,0" />
-                        <TextBlock Text="円（背景）の色" Margin="0,10,0,6" />
+                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                            <TextBlock Text="配色" VerticalAlignment="Center" />
+                            <ComboBox x:Name="ThemeBox" Width="260" Margin="14,0,0,0" SelectionChanged="ThemeBox_SelectionChanged" />
+                        </StackPanel>
+                        <TextBlock TextWrapping="Wrap" Opacity="0.7" Margin="0,4,0,0"
+                                   Text="メニューと、設定画面などの画面に使います。「Windows の設定に合わせる」は、Windows の「アプリ モード」（ライト／ダーク）に合わせて、メニューを開くたびに切り替えます。" />
+                        <StackPanel Orientation="Horizontal" Margin="0,14,0,6">
+                            <TextBlock Text="円（背景）の色" VerticalAlignment="Center" />
+                            <RadioButton x:Name="DiscDarkRadio" Content="ダーク用" GroupName="DiscVariant" Margin="18,0,0,0" MinWidth="0"
+                                         Checked="DiscVariant_Checked" />
+                            <RadioButton x:Name="DiscLightRadio" Content="ライト用" GroupName="DiscVariant" Margin="14,0,0,0" MinWidth="0"
+                                         Checked="DiscVariant_Checked" />
+                        </StackPanel>
                         <WrapPanel x:Name="DiscColorPresets" />
                         <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
                             <TextBlock Text="カスタム" VerticalAlignment="Center" Margin="0,0,10,0" Opacity="0.8" />
                             <TextBox x:Name="DiscColorBox" Width="110" TextChanged="DiscColorBox_TextChanged" />
                             <Border x:Name="DiscColorPreview" Width="28" Height="28" CornerRadius="14" Margin="10,0,0,0"
-                                    BorderBrush="#40FFFFFF" BorderThickness="1" />
-                            <TextBlock x:Name="DiscColorError" Foreground="#FFFF8A80" VerticalAlignment="Center" Margin="10,0,0,0" />
+                                    BorderBrush="{x:Static v:Palette.DialogOutline}" BorderThickness="1" />
+                            <TextBlock x:Name="DiscColorError" Foreground="{x:Static v:Palette.DialogError}" VerticalAlignment="Center" Margin="10,0,0,0" />
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
                             <TextBlock Text="背景の濃さ" VerticalAlignment="Center" />
@@ -143,31 +156,6 @@
                                     ValueChanged="MenuScaleSlider_ValueChanged" />
                             <TextBlock x:Name="MenuScaleText" VerticalAlignment="Center" MinWidth="50" />
                         </StackPanel>
-                        <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
-                            <TextBlock Text="操作音" VerticalAlignment="Center" />
-                            <ComboBox x:Name="SoundThemeBox" Width="230" Margin="14,0,0,0" SelectionChanged="SoundThemeBox_SelectionChanged" />
-                        </StackPanel>
-                        <StackPanel x:Name="SoundScenesPanel" Orientation="Horizontal" Margin="0,10,0,0">
-                            <TextBlock Text="鳴らす場面" VerticalAlignment="Center" Margin="0,0,14,0" />
-                            <CheckBox x:Name="SoundOnOpenCheck" Content="開くとき" MinWidth="0" />
-                            <Button Content="&#xE768;" ToolTip="開くときの音を聞く" Click="PlayOpenSound_Click"
-                                    FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Padding="8,4" Margin="4,0,22,0" />
-                            <CheckBox x:Name="SoundOnRotateCheck" Content="回転するとき" MinWidth="0" />
-                            <Button Content="&#xE768;" ToolTip="リングを回すときの音を聞く（時計回り → 反時計回り）" Click="PlayRotateSound_Click"
-                                    FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Padding="8,4" Margin="4,0,22,0" />
-                            <CheckBox x:Name="SoundOnLaunchCheck" Content="起動するとき" MinWidth="0" />
-                            <Button Content="&#xE768;" ToolTip="起動するときの音を聞く" Click="PlayLaunchSound_Click"
-                                    FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Padding="8,4" Margin="4,0,0,0" />
-                        </StackPanel>
-                        <StackPanel x:Name="SoundVolumePanel" Orientation="Horizontal" Margin="0,10,0,0">
-                            <TextBlock Text="音量" VerticalAlignment="Center" />
-                            <Slider x:Name="SoundVolumeSlider" Minimum="10" Maximum="100" TickFrequency="10"
-                                    IsSnapToTickEnabled="True" Width="240" Margin="14,0" VerticalAlignment="Center"
-                                    ValueChanged="SoundVolumeSlider_ValueChanged" />
-                            <TextBlock x:Name="SoundVolumeText" VerticalAlignment="Center" MinWidth="50" />
-                        </StackPanel>
-                        <TextBlock TextWrapping="Wrap" Opacity="0.7" Margin="0,4,0,0"
-                                   Text="▶ で試し聞きできます。回転の音はホイールや方向キーでリングを回すたびに鳴り、時計回りは少し高く、反時計回りは少し低く鳴ります。どれも宇宙をイメージして Desk-Orbis が作った音です（Windows の音量にも従います）。" />
                         <CheckBox x:Name="StarCheck" Content="星のきらめき（円を宇宙に見立てた演出）" Margin="0,14,0,0" />
                         <TextBlock TextWrapping="Wrap" Opacity="0.7" Margin="28,4,0,0"
                                    Text="星がまたたくアニメーションで、少しだけ PC に負荷がかかります（メニューを開いている間だけ動きます）。「アニメーションを有効にする」がオフのときは、星は止まった表示になります。" />
@@ -209,6 +197,42 @@
 
                         <TextBlock Text="設定ファイル" FontWeight="SemiBold" FontSize="15" Margin="0,28,0,0" />
                         <TextBlock x:Name="SettingsPathText" Opacity="0.7" TextWrapping="Wrap" Margin="0,4,0,0" />
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- ===================== サウンド ===================== -->
+            <TabItem Header="サウンド">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="2,14,0,0" MaxWidth="620" HorizontalAlignment="Left">
+                        <TextBlock Text="操作音" FontWeight="SemiBold" FontSize="15" />
+                        <TextBlock Text="メニューを開くとき・リングを回すとき・項目を起動するときに、短い音を鳴らします。"
+                                   Opacity="0.7" TextWrapping="Wrap" Margin="0,4,0,0" />
+                        <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                            <TextBlock Text="音の種類" VerticalAlignment="Center" Width="84" />
+                            <ComboBox x:Name="SoundThemeBox" Width="240" SelectionChanged="SoundThemeBox_SelectionChanged" />
+                        </StackPanel>
+                        <StackPanel x:Name="SoundScenesPanel" Orientation="Horizontal" Margin="0,14,0,0">
+                            <TextBlock Text="鳴らす場面" VerticalAlignment="Center" Width="84" />
+                            <CheckBox x:Name="SoundOnOpenCheck" Content="開くとき" MinWidth="0" />
+                            <Button Content="&#xE768;" ToolTip="開くときの音を聞く" Click="PlayOpenSound_Click"
+                                    FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Padding="8,4" Margin="4,0,22,0" />
+                            <CheckBox x:Name="SoundOnRotateCheck" Content="回転するとき" MinWidth="0" />
+                            <Button Content="&#xE768;" ToolTip="リングを回すときの音を聞く（時計回り → 反時計回り）" Click="PlayRotateSound_Click"
+                                    FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Padding="8,4" Margin="4,0,22,0" />
+                            <CheckBox x:Name="SoundOnLaunchCheck" Content="起動するとき" MinWidth="0" />
+                            <Button Content="&#xE768;" ToolTip="起動するときの音を聞く" Click="PlayLaunchSound_Click"
+                                    FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Padding="8,4" Margin="4,0,0,0" />
+                        </StackPanel>
+                        <StackPanel x:Name="SoundVolumePanel" Orientation="Horizontal" Margin="0,14,0,0">
+                            <TextBlock Text="音量" VerticalAlignment="Center" Width="84" />
+                            <Slider x:Name="SoundVolumeSlider" Minimum="10" Maximum="100" TickFrequency="10"
+                                    IsSnapToTickEnabled="True" Width="240" Margin="0,0,14,0" VerticalAlignment="Center"
+                                    ValueChanged="SoundVolumeSlider_ValueChanged" />
+                            <TextBlock x:Name="SoundVolumeText" VerticalAlignment="Center" MinWidth="50" />
+                        </StackPanel>
+                        <TextBlock TextWrapping="Wrap" Opacity="0.7" Margin="0,14,0,0"
+                                   Text="▶ で試し聞きできます。回転の音はホイールや方向キーでリングを回すたびに鳴り、時計回りは少し高く、反時計回りは少し低く鳴ります。どれも宇宙をイメージして Desk-Orbis が作った音です（Windows の音量にも従います）。" />
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>

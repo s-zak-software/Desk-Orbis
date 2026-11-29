@@ -27,6 +27,7 @@ public partial class PickDialog : Window
     public PickDialog(string title, string prompt, IReadOnlyList<PickEntry> entries)
     {
         InitializeComponent();
+        Palette.ApplyTo(this);
         Title = title;
         PromptText.Text = prompt;
         _entries = entries;
