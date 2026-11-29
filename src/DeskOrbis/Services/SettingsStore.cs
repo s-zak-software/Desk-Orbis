@@ -136,6 +136,12 @@ public sealed class SettingsStore
                 error = $"カテゴリが {settings.Categories.Count} 個あります。Desk-Orbis で使えるカテゴリは {MaxCategories} 個までです。";
                 return null;
             }
+            var tooMany = settings.OtherItemSets.FirstOrDefault(x => x.Categories.Count > MaxCategories);
+            if (tooMany != null)
+            {
+                error = $"項目セット「{tooMany.Name}」のカテゴリが {tooMany.Categories.Count} 個あります。Desk-Orbis で使えるカテゴリは {MaxCategories} 個までです。";
+                return null;
+            }
             return settings;
         }
         catch (Exception ex)
@@ -254,6 +260,7 @@ public sealed class SettingsStore
             }
         }
         ItemTree.Normalize(s);
+        ItemSets.Sanitize(s, Sanitize);
     }
 
     /// <summary>

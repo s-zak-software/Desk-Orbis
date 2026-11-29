@@ -1,20 +1,36 @@
 using System;
+using System.Collections.Generic;
 using Drawing = System.Drawing;
 using Forms = System.Windows.Forms;
 
 namespace DeskOrbis.Services;
+
+/// <summary>通知領域の「項目セット」から呼ぶ操作。</summary>
+public sealed record ItemSetActions(
+    Func<(List<string> Names, int Active)> List,
+    Action<int> SwitchTo,
+    Action Create,
+    Action Rename,
+    Action Delete);
 
 /// <summary>通知領域アイコン。左クリックでメニュー表示、右クリックでコンテキストメニュー。</summary>
 public sealed class TrayIcon : IDisposable
 {
     private readonly Forms.NotifyIcon _icon;
 
-    public TrayIcon(Action show, Action openSettings, Action openSettingsFile, Action reload, Action exit, Action showGuide)
+    public TrayIcon(Action show, Action openSettings, Action openSettingsFile, Action reload, Action exit, Action showGuide,
+        ItemSetActions itemSets)
     {
         var menu = new Forms.ContextMenuStrip();
         menu.Items.Add("メニューを表示", null, (_, _) => show());
         menu.Items.Add("設定...", null, (_, _) => openSettings());
         menu.Items.Add("使い方...", null, (_, _) => showGuide());
+        menu.Items.Add(new Forms.ToolStripSeparator());
+
+        // 項目セット（開くたびに一覧を作り直す）
+        var sets = new Forms.ToolStripMenuItem("項目セット");
+        sets.DropDownItems.Add("（読み込み中）"); // 中身が無いと ▶ が出ないため
+        menu.Items.Add(sets);
         menu.Items.Add(new Forms.ToolStripSeparator());
 
         // 状態はタスクマネージャーからも変わるため、開くたびにレジストリから読み直す
@@ -27,6 +43,7 @@ public sealed class TrayIcon : IDisposable
         menu.Items.Add(autoStart);
         menu.Opening += (_, _) =>
         {
+            BuildItemSetMenu(sets, itemSets);
             var state = AutoStart.GetState();
             autoStart.Checked = state == AutoStartState.Enabled;
             autoStart.ToolTipText = state == AutoStartState.DisabledByUser
@@ -53,6 +70,28 @@ public sealed class TrayIcon : IDisposable
         {
             if (e.Button == Forms.MouseButtons.Left) show();
         };
+    }
+
+    /// <summary>項目セットのサブメニュー: セットの一覧（使っているものに印）と、作成・名前の変更・削除。</summary>
+    private static void BuildItemSetMenu(Forms.ToolStripMenuItem parent, ItemSetActions actions)
+    {
+        parent.DropDownItems.Clear();
+        var (names, active) = actions.List();
+        parent.Text = names.Count > 1 ? $"項目セット（{names[active]}）" : "項目セット";
+        for (int i = 0; i < names.Count; i++)
+        {
+            int index = i;
+            var item = new Forms.ToolStripMenuItem(names[i].Replace("&", "&&")) { Checked = i == active };
+            if (i != active) item.Click += (_, _) => actions.SwitchTo(index);
+            parent.DropDownItems.Add(item);
+        }
+        parent.DropDownItems.Add(new Forms.ToolStripSeparator());
+        parent.DropDownItems.Add("新しいセットを作る...", null, (_, _) => actions.Create());
+        parent.DropDownItems.Add($"「{names[active]}」の名前を変更...".Replace("&", "&&"), null, (_, _) => actions.Rename());
+        var delete = new Forms.ToolStripMenuItem($"「{names[active]}」を削除...".Replace("&", "&&")) { Enabled = names.Count > 1 };
+        delete.Click += (_, _) => actions.Delete();
+        if (names.Count <= 1) delete.ToolTipText = "項目セットが1つだけのときは削除できません。";
+        parent.DropDownItems.Add(delete);
     }
 
     /// <summary>アプリアイコンから、画面の拡大率に合ったサイズを選ぶ（基準 × 拡大率）。</summary>

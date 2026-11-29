@@ -1,0 +1,33 @@
+<Window x:Class="DeskOrbis.Views.ItemSetDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:v="clr-namespace:DeskOrbis.Views"
+        Title="項目セット"
+        Width="440"
+        SizeToContent="Height"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterScreen"
+        ShowInTaskbar="True"
+        Topmost="True"
+        ThemeMode="Dark"
+        Background="{x:Static v:Palette.DialogBackground}"
+        FontFamily="Yu Gothic UI, Segoe UI">
+    <Border Background="{x:Static v:Palette.DialogBackground}" Padding="20">
+        <StackPanel>
+            <TextBlock x:Name="PromptText" TextWrapping="Wrap" Margin="0,0,0,10" />
+            <TextBox x:Name="NameBox" />
+            <StackPanel x:Name="ContentPanel" Margin="0,16,0,0">
+                <TextBlock Text="中身" Margin="0,0,0,6" />
+                <RadioButton x:Name="CopyAllRadio" Content="今のセットをそのまま複製する" GroupName="Content" IsChecked="True" />
+                <RadioButton x:Name="CopyCategoriesRadio" Content="カテゴリだけ複製する（項目は空）" GroupName="Content" Margin="0,4,0,0" />
+                <RadioButton x:Name="EmptyRadio" Content="空から作る" GroupName="Content" Margin="0,4,0,0" />
+            </StackPanel>
+            <TextBlock x:Name="ErrorText" Foreground="{x:Static v:Palette.DialogError}" TextWrapping="Wrap" Margin="0,10,0,0" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
+                <Button Content="OK" MinWidth="96" IsDefault="True" Click="Ok_Click"
+                        Style="{DynamicResource AccentButtonStyle}" />
+                <Button Content="キャンセル" MinWidth="96" Margin="8,0,0,0" IsCancel="True" />
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</Window>

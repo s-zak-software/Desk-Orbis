@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Windows;
 using System.Windows.Threading;
@@ -70,7 +71,13 @@ public partial class App : Application
             notify: message => _tray?.ShowBalloon(message, warning: true));
         // スタートメニューのアプリの一覧は裏で読み込んでおく（検索ですぐ使えるように）
         if (_settings.SearchStartMenuApps) _apps.Refresh();
-        _tray = new TrayIcon(ShowMenu, OpenSettings, OpenSettingsFile, ReloadSettings, ExitApp, ShowGuide);
+        _tray = new TrayIcon(ShowMenu, OpenSettings, OpenSettingsFile, ReloadSettings, ExitApp, ShowGuide,
+            // 右クリックメニューが閉じてから実行する（確認や名前の入力の画面を、メニューの処理の中で開かないように）
+            new ItemSetActions(() => ItemSets.List(_settings),
+                index => Dispatcher.BeginInvoke(() => SwitchItemSet(index)),
+                () => Dispatcher.BeginInvoke(CreateItemSet),
+                () => Dispatcher.BeginInvoke(RenameItemSet),
+                () => Dispatcher.BeginInvoke(DeleteItemSet)));
         _hotkey = new HotkeyManager();
         _hotkey.Pressed += ToggleMenu;
 
@@ -180,7 +187,9 @@ public partial class App : Application
             return ($"ホットキー {gesture.Text} は他のアプリが使用中のため登録できません。設定ファイルで変更してください。", true);
         }
 
-        _tray!.SetToolTip($"Desk-Orbis（{gesture.Text}）");
+        _tray!.SetToolTip(_settings.OtherItemSets.Count > 0
+            ? $"Desk-Orbis（{gesture.Text}・{_settings.ActiveItemSet}）"
+            : $"Desk-Orbis（{gesture.Text}）");
         return ($"{gesture.Text} でメニューを表示します。", false);
     }
 
@@ -301,6 +310,78 @@ public partial class App : Application
         {
             _tray?.ShowBalloon($"設定ファイルを開けませんでした: {ex.Message}", warning: true);
         }
+    }
+
+    // =====================================================================
+    // 項目セット（仕事用・自宅用など）
+    // =====================================================================
+
+    /// <summary>項目セットを変えてよいか。設定画面・メニューで編集中は、編集内容と上書きし合うため変えない。</summary>
+    private bool CanChangeItemSet()
+    {
+        if (_exiting) return false;
+        if (_settingsWindow != null)
+        {
+            _tray?.ShowBalloon("設定画面を閉じてから、項目セットを変えてください（設定画面の編集内容と上書きし合わないように）。", warning: true);
+            _settingsWindow.Activate();
+            return false;
+        }
+        if (_orbit?.IsBusy == true)
+        {
+            _tray?.ShowBalloon("メニューで編集中です。編集を終えてから、項目セットを変えてください。", warning: true);
+            return false;
+        }
+        _orbit?.CloseMenu();
+        return true;
+    }
+
+    private void ApplyItemSet(AppSettings next, string message)
+    {
+        var error = ApplySettings(next);
+        _tray?.ShowBalloon(error ?? message, warning: error != null);
+    }
+
+    private void SwitchItemSet(int index)
+    {
+        if (!CanChangeItemSet()) return;
+        var next = ItemSets.SwitchTo(_settings, index);
+        ApplyItemSet(next, $"項目セット「{next.ActiveItemSet}」に切り替えました。");
+    }
+
+    private void CreateItemSet()
+    {
+        if (!CanChangeItemSet()) return;
+        var (names, _) = ItemSets.List(_settings);
+        string suggestion = "セット";
+        for (int n = names.Count + 1; names.Contains(suggestion); n++) suggestion = $"セット{n}";
+        var dialog = new ItemSetDialog(create: true, _settings.ActiveItemSet, suggestion, name => ItemSets.ValidateName(_settings, name));
+        if (dialog.ShowDialog() != true || !CanChangeItemSet()) return;
+        var next = ItemSets.Create(_settings, dialog.SetName, dialog.NewContent);
+        ApplyItemSet(next, $"項目セット「{next.ActiveItemSet}」を作って切り替えました。項目はメニューの右クリックや設定画面から追加できます。");
+    }
+
+    private void RenameItemSet()
+    {
+        if (!CanChangeItemSet()) return;
+        var current = _settings.ActiveItemSet;
+        var dialog = new ItemSetDialog(create: false, current, current, name => ItemSets.ValidateName(_settings, name, exceptCurrent: current));
+        if (dialog.ShowDialog() != true || dialog.SetName == current || !CanChangeItemSet()) return;
+        var next = ItemSets.RenameActive(_settings, dialog.SetName);
+        ApplyItemSet(next, $"項目セットの名前を「{next.ActiveItemSet}」に変えました。");
+    }
+
+    private void DeleteItemSet()
+    {
+        if (!CanChangeItemSet() || _settings.OtherItemSets.Count == 0) return;
+        var name = _settings.ActiveItemSet;
+        int items = _settings.Items.Count(i => i.Type is not (ItemType.Group or ItemType.Link));
+        var answer = MessageBox.Show(
+            $"項目セット「{name}」を削除しますか？\nこのセットのカテゴリ {_settings.Categories.Count} 個・項目 {items} 個も削除されます（ほかのセットは残ります）。\n\n削除する前の設定は自動でバックアップします。",
+            "項目セットの削除", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No, MessageBoxOptions.DefaultDesktopOnly);
+        if (answer != MessageBoxResult.Yes || !CanChangeItemSet()) return;
+        _store.BackupCurrent("delete-set");
+        var next = ItemSets.DeleteActive(_settings);
+        ApplyItemSet(next, $"項目セット「{name}」を削除し、「{next.ActiveItemSet}」に切り替えました。");
     }
 
     private void ReloadSettings()

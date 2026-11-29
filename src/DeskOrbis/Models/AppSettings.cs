@@ -93,6 +93,23 @@ public sealed class AppSettings
     public List<Category> Categories { get; set; } = new();
 
     public List<LaunchItem> Items { get; set; } = new();
+
+    /// <summary>使っている項目セットの名前（仕事用・自宅用など）。中身は Categories / Items。</summary>
+    public string ActiveItemSet { get; set; } = "メイン";
+
+    /// <summary>使っている項目セットの、一覧での位置（ほかのセットの並びに差し込む位置）。</summary>
+    public int ActiveItemSetIndex { get; set; }
+
+    /// <summary>ほかの項目セット（切り替えると、使っているセットと中身を入れ替える）。</summary>
+    public List<ItemSet> OtherItemSets { get; set; } = new();
+}
+
+/// <summary>項目セット: リングに並べるカテゴリと項目の組（仕事用・自宅用など）。見た目や動作の設定は全セット共通。</summary>
+public sealed class ItemSet
+{
+    public string Name { get; set; } = "";
+    public List<Category> Categories { get; set; } = new();
+    public List<LaunchItem> Items { get; set; } = new();
 }
 
 /// <summary>項目を起動するときの演出。</summary>
