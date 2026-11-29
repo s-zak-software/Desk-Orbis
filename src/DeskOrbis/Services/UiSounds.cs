@@ -142,9 +142,11 @@ public static class UiSounds
                 m.Reverb(wet: 0.28, room: 0.78);
                 break;
             case SoundTheme.Nebula:
-                m.Tone(N(81 + up), 0, 0.2, amp: 0.8, attack: 0.012, decay: 5, partials: SoftPartials, detuneCents: 10, pan: -0.3);
-                m.Tone(N(88 + up), 0, 0.2, amp: 0.6, attack: 0.012, decay: 5, partials: SoftPartials, detuneCents: 10, pan: 0.3);
-                m.Reverb(wet: 0.34, room: 0.8);
+                // 静かで落ち着いた音: 低めの丸い純音（倍音なし）を5度で重ね、ふわっと立ち上げる。
+                // 短いまま（約0.25秒）にして、続けて回しても前の音の途切れが雑音にならないようにする
+                m.Tone(N(69 + up), 0, 0.26, amp: 0.8, attack: 0.03, decay: 3.2, detuneCents: 6, pan: -0.25);
+                m.Tone(N(76 + up), 0.015, 0.26, amp: 0.55, attack: 0.03, decay: 3.4, detuneCents: 6, pan: 0.25);
+                m.Reverb(wet: 0.22, room: 0.7, damp: 0.45);
                 break;
             case SoundTheme.ShootingStar:
                 // 回す向きに、すっと流れる
