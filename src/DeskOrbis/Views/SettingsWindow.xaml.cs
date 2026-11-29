@@ -101,7 +101,15 @@ public partial class SettingsWindow : Window
         DiscOpacitySlider.Value = Math.Clamp(work.DiscOpacity, 50, 100);
         MenuScaleSlider.Value = Math.Clamp(work.MenuScale, 80, 130);
         MenuScaleText.Text = $"{(int)MenuScaleSlider.Value} %";
-        SoundsCheck.IsChecked = work.Sounds;
+        SoundThemeBox.Items.Add(new ComboBoxItem { Content = "なし（鳴らさない）", Tag = null });
+        foreach (var (theme, label) in UiSounds.Themes)
+            SoundThemeBox.Items.Add(new ComboBoxItem { Content = label, Tag = theme });
+        SoundThemeBox.SelectedItem = work.Sounds
+            ? SoundThemeBox.Items.Cast<ComboBoxItem>().FirstOrDefault(i => i.Tag is SoundTheme t && t == work.SoundTheme) ?? SoundThemeBox.Items[1]
+            : SoundThemeBox.Items[0];
+        SoundVolumeSlider.Value = Math.Clamp(work.SoundVolume, 10, 100);
+        UpdateSoundUi();
+        _soundUiReady = true;
         StarCheck.IsChecked = work.StarEffect;
         foreach (var (effect, label) in new[]
         {
@@ -132,7 +140,6 @@ public partial class SettingsWindow : Window
         BrowseFoldersCheck.Click += (_, _) => MarkDirty();
         SwitchRunningCheck.Click += (_, _) => MarkDirty();
         StarCheck.Click += (_, _) => MarkDirty();
-        SoundsCheck.Click += (_, _) => { MarkDirty(); if (SoundsCheck.IsChecked == true) UiSounds.PlayOpen(); }; // オンにしたら試しに鳴らす
         HoverCheck.Click += (_, _) => { UpdateHoverDelayUi(); MarkDirty(); };
         UpdateItemButtons();
     }
@@ -890,6 +897,57 @@ public partial class SettingsWindow : Window
         MarkDirty();
     }
 
+    // ---------------- 操作音 ----------------
+
+    /// <summary>初期表示が終わったか（それまでの選択変更では音を鳴らさない）。</summary>
+    private bool _soundUiReady;
+
+    /// <summary>音量を動かしている間は鳴らさず、止まってから1回だけ試しに鳴らす。</summary>
+    private System.Windows.Threading.DispatcherTimer? _soundPreviewTimer;
+
+    private SoundTheme? SelectedSoundTheme => SoundThemeBox.SelectedItem is ComboBoxItem { Tag: SoundTheme t } ? t : null;
+
+    private void UpdateSoundUi()
+    {
+        bool on = SelectedSoundTheme != null;
+        SoundVolumePanel.IsEnabled = on;
+        PlayOpenSoundButton.IsEnabled = on;
+        PlayLaunchSoundButton.IsEnabled = on;
+        SoundVolumeText.Text = $"{(int)SoundVolumeSlider.Value} %";
+    }
+
+    private void PreviewSound(bool launch)
+    {
+        if (SelectedSoundTheme is SoundTheme theme) UiSounds.Play(theme, launch, (int)SoundVolumeSlider.Value);
+    }
+
+    private void SoundThemeBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        e.Handled = true; // タブの切り替えとして扱われないように
+        if (!_soundUiReady) return;
+        UpdateSoundUi();
+        MarkDirty();
+        PreviewSound(launch: false); // 選んだらすぐ試しに鳴らす
+    }
+
+    private void SoundVolumeSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (!_soundUiReady) return;
+        UpdateSoundUi();
+        MarkDirty();
+        if (_soundPreviewTimer == null)
+        {
+            _soundPreviewTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
+            _soundPreviewTimer.Tick += (_, _) => { _soundPreviewTimer.Stop(); PreviewSound(launch: false); };
+        }
+        _soundPreviewTimer.Stop();
+        _soundPreviewTimer.Start();
+    }
+
+    private void PlayOpenSound_Click(object sender, RoutedEventArgs e) => PreviewSound(launch: false);
+
+    private void PlayLaunchSound_Click(object sender, RoutedEventArgs e) => PreviewSound(launch: true);
+
     private void MenuScaleSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (MenuScaleText == null) return; // InitializeComponent 中
@@ -1016,7 +1074,13 @@ public partial class SettingsWindow : Window
         next.DiscColor = AppearancePresets.Normalize(DiscColorBox.Text) ?? _work.DiscColor;
         next.DiscOpacity = (int)DiscOpacitySlider.Value;
         next.MenuScale = (int)MenuScaleSlider.Value;
-        next.Sounds = SoundsCheck.IsChecked == true;
+        if (SoundThemeBox.SelectedItem is ComboBoxItem { Tag: SoundTheme soundTheme })
+        {
+            next.Sounds = true;
+            next.SoundTheme = soundTheme;
+        }
+        else next.Sounds = false; // 「なし」でも、前に選んでいた種類は残す
+        next.SoundVolume = (int)SoundVolumeSlider.Value;
         next.StarEffect = StarCheck.IsChecked == true;
         if (LaunchEffectBox.SelectedItem is ComboBoxItem { Tag: LaunchEffect launchEffect }) next.LaunchEffect = launchEffect;
         next.Categories = categories.OrderBy(c => c.Slot).Select(c => new Category

@@ -56,6 +56,12 @@ public sealed class AppSettings
     /// <summary>操作音（メニューを開く・起動する）。</summary>
     public bool Sounds { get; set; }
 
+    /// <summary>操作音の種類。</summary>
+    public SoundTheme SoundTheme { get; set; } = SoundTheme.Stardust;
+
+    /// <summary>操作音の音量（%）。10〜100。</summary>
+    public int SoundVolume { get; set; } = 60;
+
     /// <summary>
     /// 初回の案内を表示済みか。初めての起動（初期設定を作ったとき）だけ false にして案内を出す。
     /// 以前の設定ファイルにはこの項目が無いので、既定は true（更新した人には出さない）。
@@ -86,6 +92,23 @@ public enum LaunchEffect
     ShootingStar,
     /// <summary>上の3つから毎回ランダム。</summary>
     Random,
+}
+
+/// <summary>操作音の種類（どれも宇宙・神秘的な雰囲気の音を、その場で波形から作る）。</summary>
+public enum SoundTheme
+{
+    /// <summary>星くず: きらめく高い鈴の音。</summary>
+    Stardust,
+    /// <summary>宇宙の鐘: 余韻の長い、うなりのある鐘。</summary>
+    CosmicBell,
+    /// <summary>星雲: ふわっと広がる和音。</summary>
+    Nebula,
+    /// <summary>流れ星: 左右に流れる音と、光の粒。</summary>
+    ShootingStar,
+    /// <summary>深宇宙: 遠くで響く、探査機の信号のような音。</summary>
+    DeepSpace,
+    /// <summary>水晶: 澄んだガラスの音。</summary>
+    Crystal,
 }
 
 public sealed class Category

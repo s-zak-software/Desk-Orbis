@@ -373,7 +373,7 @@ public partial class OrbitWindow : Window
 
         StartSpokeFlow();
         ApplyAppearance();
-        if (_getSettings().Sounds) UiSounds.PlayOpen();
+        UiSounds.PlayOpen(_getSettings());
         if (AnimationEnabled)
         {
             Animate(Root, OpacityProperty, 0, 1);
@@ -1772,7 +1772,7 @@ public partial class OrbitWindow : Window
 
         // 起動と同時に演出を始める（アプリが立ち上がるまでの時間を延ばさない）
         var effect = StartLaunchEffect(source);
-        if (_getSettings().Sounds) UiSounds.PlayLaunch();
+        UiSounds.PlayLaunch(_getSettings());
         try
         {
             var launch = Task.Run(() =>

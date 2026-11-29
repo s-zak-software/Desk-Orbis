@@ -56,6 +56,7 @@ public partial class App : Application
         var load = _store.Load();
         _settings = load.Settings;
         _store.DailyBackup();
+        UiSounds.Prepare(_settings);
         _icons = new IconProvider();
         _history = new HistoryStore();
 
@@ -283,6 +284,7 @@ public partial class App : Application
 
         _settings = next;
         _icons.Clear();
+        UiSounds.Prepare(next);
         RegisterHotkey();
         return null;
     }
@@ -314,6 +316,7 @@ public partial class App : Application
         }
         _settings = settings!;
         _icons.Clear();
+        UiSounds.Prepare(_settings);
         _orbit?.CloseMenu();
         var hotkeyMessage = RegisterHotkey();
         if (_store.SaveBlockedReason != null) _tray?.ShowBalloon(_store.SaveBlockedReason, warning: true);

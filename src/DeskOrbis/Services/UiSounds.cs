@@ -1,27 +1,62 @@
 using System;
+using System.Collections.Concurrent;
 using System.IO;
 using System.Media;
+using System.Threading.Tasks;
+using DeskOrbis.Models;
 
 namespace DeskOrbis.Services;
 
 /// <summary>
-/// 操作音（メニューを開く・起動する）。控えめな短い音を、その場で波形から作って鳴らす（音声ファイルを同梱しない）。
+/// 操作音（メニューを開く・起動する）。宇宙・神秘的な雰囲気の短い音を、その場で波形から作って鳴らす（音声ファイルを同梱しない）。
+/// 音色は種類ごとに「開く音」と「起動する音」の組。どれも残響（宇宙の広がり）を付けたステレオ音。
 /// </summary>
 public static class UiSounds
 {
-    private const int SampleRate = 44100;
-    private static readonly Lazy<SoundPlayer> OpenSound = new(() => Make((1046.5, 0.000, 0.07), (1318.5, 0.055, 0.09)));
-    private static readonly Lazy<SoundPlayer> LaunchSound = new(() => Make((1568.0, 0.000, 0.06), (2093.0, 0.045, 0.11)));
+    private const int Rate = 44100;
 
-    public static void PlayOpen() => Play(OpenSound);
+    /// <summary>作った音の控え（種類・開く/起動・音量ごと）。1つ作るのに数十ミリ秒かかるので、使い回す。</summary>
+    private static readonly ConcurrentDictionary<(SoundTheme, bool, int), Lazy<SoundPlayer?>> Cache = new();
 
-    public static void PlayLaunch() => Play(LaunchSound);
+    /// <summary>設定画面の一覧用の名前。</summary>
+    public static readonly (SoundTheme Theme, string Label)[] Themes =
+    {
+        (SoundTheme.Stardust, "星くず（きらめく鈴）"),
+        (SoundTheme.CosmicBell, "宇宙の鐘（長い余韻）"),
+        (SoundTheme.Nebula, "星雲（ふわっと広がる和音）"),
+        (SoundTheme.ShootingStar, "流れ星（左右に流れる）"),
+        (SoundTheme.DeepSpace, "深宇宙（遠くの信号音）"),
+        (SoundTheme.Crystal, "水晶（澄んだガラス）"),
+    };
 
-    private static void Play(Lazy<SoundPlayer> sound)
+    public static void PlayOpen(AppSettings s)
+    {
+        if (s.Sounds) Play(s.SoundTheme, launch: false, s.SoundVolume);
+    }
+
+    public static void PlayLaunch(AppSettings s)
+    {
+        if (s.Sounds) Play(s.SoundTheme, launch: true, s.SoundVolume);
+    }
+
+    /// <summary>今の設定の音を裏で作っておく（初めて鳴らすときに待たせないように）。</summary>
+    public static void Prepare(AppSettings s)
+    {
+        if (!s.Sounds) return;
+        var (theme, volume) = (s.SoundTheme, s.SoundVolume);
+        Task.Run(() =>
+        {
+            Get(theme, false, volume);
+            Get(theme, true, volume);
+        });
+    }
+
+    /// <summary>指定の音を鳴らす（設定画面の試し聞きにも使う）。</summary>
+    public static void Play(SoundTheme theme, bool launch, int volume)
     {
         try
         {
-            sound.Value.Play(); // 非同期（鳴らし終わりを待たない）
+            Get(theme, launch, volume)?.Play(); // 非同期（鳴らし終わりを待たない）。前の音は止まる
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or TimeoutException)
         {
@@ -29,38 +64,334 @@ public static class UiSounds
         }
     }
 
-    /// <summary>短い音（周波数・開始秒・長さ秒）を重ねた WAV を作る。音量は控えめ、立ち上がり・消え際は滑らかに。</summary>
-    private static SoundPlayer Make(params (double Hz, double Start, double Length)[] tones)
+    private static SoundPlayer? Get(SoundTheme theme, bool launch, int volume)
     {
-        double total = 0;
-        foreach (var t in tones) total = Math.Max(total, t.Start + t.Length);
-        int n = (int)(SampleRate * (total + 0.02));
-        var samples = new double[n];
-        foreach (var (hz, start, length) in tones)
+        volume = Math.Clamp(volume / 10 * 10, 10, 100);
+        if (!Enum.IsDefined(theme)) theme = SoundTheme.Stardust;
+        return Cache.GetOrAdd((theme, launch, volume), key => new Lazy<SoundPlayer?>(() => Build(key.Item1, key.Item2, key.Item3))).Value;
+    }
+
+    private static SoundPlayer? Build(SoundTheme theme, bool launch, int volume)
+    {
+        try
         {
-            int s0 = (int)(start * SampleRate), len = (int)(length * SampleRate);
-            for (int i = 0; i < len && s0 + i < n; i++)
+            var mix = Compose(theme, launch);
+            var player = new SoundPlayer(ToWav(mix, volume / 100.0));
+            player.Load();
+            return player;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or TimeoutException)
+        {
+            return null;
+        }
+    }
+
+    // =====================================================================
+    // 音の組み立て
+    // =====================================================================
+
+    /// <summary>MIDI のノート番号 → 周波数（69 = ラ 440Hz）。</summary>
+    private static double N(double midi) => 440 * Math.Pow(2, (midi - 69) / 12);
+
+    /// <summary>鈴・鐘のような倍音（倍率・強さ・減衰の速さの倍率）。</summary>
+    private static readonly (double Ratio, double Amp, double Decay)[] BellPartials =
+        { (1, 1, 1), (2.0, 0.28, 1.7), (3.01, 0.12, 2.4), (4.17, 0.05, 3.2) };
+
+    /// <summary>教会の鐘に近い、整数倍からずれた倍音（低いうなり・短三度・五度…）。</summary>
+    private static readonly (double Ratio, double Amp, double Decay)[] ChurchBellPartials =
+        { (0.5, 0.45, 0.55), (1, 1, 1), (1.19, 0.35, 1.2), (1.5, 0.22, 1.4), (2.0, 0.3, 1.8), (2.52, 0.12, 2.3), (3.0, 0.08, 2.8), (4.07, 0.04, 3.5) };
+
+    private static readonly (double Ratio, double Amp, double Decay)[] SoftPartials =
+        { (1, 1, 1), (2, 0.14, 1.3), (3, 0.04, 1.6) };
+
+    private static Mix Compose(SoundTheme theme, bool launch)
+    {
+        var rng = new Random(((int)theme * 2 + (launch ? 1 : 0)) * 7919 + 17); // 毎回同じ音になるよう固定
+        Mix m;
+        switch (theme)
+        {
+            case SoundTheme.CosmicBell:
+                m = new Mix(1.9);
+                if (!launch)
+                {
+                    m.Tone(N(76), 0, 1.6, amp: 1, decay: 4.2, partials: ChurchBellPartials, detuneCents: 5, pan: -0.1);
+                }
+                else
+                {
+                    m.Tone(N(81), 0, 1.5, amp: 0.9, decay: 4.6, partials: ChurchBellPartials, detuneCents: 5, pan: -0.25);
+                    m.Tone(N(88), 0.08, 1.3, amp: 0.45, decay: 5, partials: ChurchBellPartials, detuneCents: 6, pan: 0.3);
+                }
+                m.Reverb(wet: 0.42, room: 0.86);
+                break;
+
+            case SoundTheme.Nebula:
+                m = new Mix(1.7);
+                {
+                    double root = launch ? 74 : 69; // ラの sus2 和音（起動はレの和音に上がる）
+                    double[] chord = { 0, 7, 12, 14, 19 };
+                    for (int i = 0; i < chord.Length; i++)
+                    {
+                        double hz = N(root + chord[i]);
+                        m.Tone(hz, i * 0.025, 1.0, amp: i == 0 ? 0.8 : 0.55, attack: launch ? 0.05 : 0.14, decay: 3.2,
+                            partials: SoftPartials, detuneCents: 10, vibHz: 4.5 + i * 0.4, vibDepth: 0.0018,
+                            pan: -0.7 + 1.4 * i / (chord.Length - 1), hzEnd: launch ? hz * 1.012 : 0);
+                    }
+                    if (launch) m.Sparkle(rng, 0.06, 0.45, 9, 2600, 5200, 0.16);
+                }
+                m.Reverb(wet: 0.5, room: 0.88);
+                break;
+
+            case SoundTheme.ShootingStar:
+                m = new Mix(1.4);
+                if (!launch)
+                {
+                    // 左下から右上へ、すっと昇る
+                    m.Tone(700, 0, 0.32, amp: 0.7, attack: 0.03, decay: 2.2, partials: SoftPartials, hzEnd: 1500, pan: -0.7, panEnd: 0.5);
+                    m.Tone(N(93), 0.2, 0.7, amp: 0.55, decay: 5, partials: BellPartials, pan: 0.55);
+                    m.Sparkle(rng, 0.18, 0.4, 5, 3500, 6500, 0.12, panFrom: 0.2, panTo: 0.8);
+                }
+                else
+                {
+                    // 右上から左下へ、光の尾を引いて流れる
+                    m.Tone(2600, 0, 0.42, amp: 0.6, attack: 0.008, decay: 3.2, partials: SoftPartials, hzEnd: 950, pan: 0.75, panEnd: -0.75);
+                    m.Sparkle(rng, 0.02, 0.45, 14, 2800, 7000, 0.16, panFrom: 0.7, panTo: -0.7, falling: true);
+                }
+                m.Reverb(wet: 0.36, room: 0.84);
+                break;
+
+            case SoundTheme.DeepSpace:
+                m = new Mix(1.8);
+                if (!launch)
+                {
+                    m.Tone(N(64), 0, 0.6, amp: 0.9, attack: 0.004, decay: 6, partials: SoftPartials, fmRatio: 1.5, fmIndex: 0.6);
+                    m.Tone(N(40), 0, 0.55, amp: 0.4, attack: 0.06, decay: 3);
+                }
+                else
+                {
+                    m.Tone(N(71), 0, 0.5, amp: 0.85, attack: 0.004, decay: 6.5, partials: SoftPartials, fmRatio: 1.5, fmIndex: 0.6, pan: -0.2);
+                    m.Tone(N(78), 0.09, 0.5, amp: 0.6, attack: 0.004, decay: 6.5, partials: SoftPartials, fmRatio: 1.5, fmIndex: 0.5, pan: 0.2);
+                }
+                m.PingPong(delay: 0.17, feedback: 0.5, wet: 0.55);
+                m.Reverb(wet: 0.3, room: 0.82);
+                break;
+
+            case SoundTheme.Crystal:
+                m = new Mix(1.4);
+                if (!launch)
+                {
+                    m.Tone(N(88), 0, 0.8, amp: 0.8, decay: 5, fmRatio: 3.5, fmIndex: 1.4, partials: SoftPartials, pan: -0.3);
+                    m.Tone(N(95), 0.05, 0.8, amp: 0.6, decay: 5.5, fmRatio: 3.5, fmIndex: 1.2, partials: SoftPartials, pan: 0.3);
+                }
+                else
+                {
+                    double[] notes = { 88, 92, 95, 100 };
+                    for (int i = 0; i < notes.Length; i++)
+                        m.Tone(N(notes[i]), i * 0.035, 0.75, amp: i == notes.Length - 1 ? 0.75 : 0.55, decay: 5.5,
+                            fmRatio: 3.5, fmIndex: 1.3, partials: SoftPartials, pan: -0.5 + i / 3.0);
+                }
+                m.Reverb(wet: 0.34, room: 0.85);
+                break;
+
+            default: // 星くず
+                m = new Mix(1.3);
+                if (!launch)
+                {
+                    double[] notes = { 84, 91, 96 };
+                    for (int i = 0; i < notes.Length; i++)
+                        m.Tone(N(notes[i]), i * 0.05, 0.5, amp: 0.8, decay: 5, partials: BellPartials, pan: -0.45 + i * 0.45);
+                    m.Sparkle(rng, 0.08, 0.32, 6, 3200, 6200, 0.13);
+                }
+                else
+                {
+                    m.Tone(N(91), 0, 0.45, amp: 0.75, decay: 5.5, partials: BellPartials, pan: -0.3);
+                    m.Tone(N(98), 0.06, 0.55, amp: 0.8, decay: 5, partials: BellPartials, pan: 0.3);
+                    m.Sparkle(rng, 0.04, 0.4, 11, 3000, 7000, 0.15);
+                }
+                m.Reverb(wet: 0.32, room: 0.84);
+                break;
+        }
+        return m;
+    }
+
+    /// <summary>ステレオの波形を組み立てる作業台。</summary>
+    private sealed class Mix
+    {
+        public readonly double[] L, R;
+        public int Length => L.Length;
+
+        public Mix(double seconds)
+        {
+            int n = (int)(seconds * Rate);
+            L = new double[n];
+            R = new double[n];
+        }
+
+        /// <summary>
+        /// 1つの音を重ねる。周波数は hzEnd へ滑らかに移り（0 なら一定）、左右の位置も pan → panEnd へ動く。
+        /// detuneCents は左右でわずかにずらして揺らぎ（広がり）を出す。fmRatio/fmIndex はガラスのような金属的な響き。
+        /// </summary>
+        public void Tone(double hz, double start, double length, double amp = 1, double attack = 0.004, double decay = 4,
+            (double Ratio, double Amp, double Decay)[]? partials = null, double detuneCents = 0,
+            double vibHz = 0, double vibDepth = 0, double pan = 0, double panEnd = double.NaN, double hzEnd = 0,
+            double fmRatio = 0, double fmIndex = 0)
+        {
+            partials ??= new[] { (1.0, 1.0, 1.0) };
+            if (double.IsNaN(panEnd)) panEnd = pan;
+            int s0 = (int)(start * Rate), len = (int)(length * Rate);
+            double phaseL = 0, phaseR = 0;
+            double detL = Math.Pow(2, -detuneCents / 2400), detR = Math.Pow(2, detuneCents / 2400);
+            for (int i = 0; i < len && s0 + i < Length; i++)
             {
-                double t = (double)i / SampleRate;
-                double attack = Math.Min(1, i / (SampleRate * 0.004));
-                double release = Math.Exp(-4.5 * i / (double)len);
-                samples[s0 + i] += Math.Sin(2 * Math.PI * hz * t) * attack * release * 0.16;
+                double t = (double)i / Rate, p = (double)i / len;
+                double f = hzEnd > 0 ? hz * Math.Pow(hzEnd / hz, p) : hz;
+                if (vibDepth > 0) f *= 1 + vibDepth * Math.Sin(2 * Math.PI * vibHz * t);
+                phaseL += 2 * Math.PI * f * detL / Rate;
+                phaseR += 2 * Math.PI * f * detR / Rate;
+
+                double a = Math.Min(1, t / attack);
+                a = a * a * (3 - 2 * a); // なめらかな立ち上がり
+                double tail = Math.Min(1, (length - t) / 0.012); // 終わりのプチッという音を防ぐ
+                double env = a * tail * amp;
+                if (env <= 0) continue;
+
+                // FM の揺らし役は基音の fmRatio 倍に固定（倍音ごとに掛けると高すぎて折り返しの雑音になる）
+                double modDecay = fmIndex > 0 ? fmIndex * Math.Exp(-decay * 2.2 * p) : 0;
+                double modL = modDecay > 0 ? modDecay * Math.Sin(phaseL * fmRatio) : 0;
+                double modR = modDecay > 0 ? modDecay * Math.Sin(phaseR * fmRatio) : 0;
+                double vl = 0, vr = 0;
+                foreach (var (ratio, pa, pd) in partials)
+                {
+                    double e = pa * Math.Exp(-decay * pd * p);
+                    vl += e * Math.Sin(phaseL * ratio + modL);
+                    vr += e * Math.Sin(phaseR * ratio + modR);
+                }
+                double pp = pan + (panEnd - pan) * p;
+                double angle = (Math.Clamp(pp, -1, 1) + 1) * Math.PI / 4; // 音量を保ったまま左右へ
+                L[s0 + i] += vl * env * Math.Cos(angle);
+                R[s0 + i] += vr * env * Math.Sin(angle);
             }
         }
+
+        /// <summary>光の粒（ごく短い高い音）を散らす。falling なら時間とともに低くなる（流れ星の尾）。</summary>
+        public void Sparkle(Random rng, double from, double to, int count, double lowHz, double highHz, double amp,
+            double panFrom = -0.8, double panTo = 0.8, bool falling = false)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                double k = count == 1 ? 0 : (double)i / (count - 1);
+                double at = from + (to - from) * k + (rng.NextDouble() - 0.5) * 0.03;
+                double hz = falling
+                    ? highHz - (highHz - lowHz) * k * (0.7 + 0.3 * rng.NextDouble())
+                    : lowHz + (highHz - lowHz) * rng.NextDouble();
+                double pan = panFrom + (panTo - panFrom) * (falling ? k : rng.NextDouble());
+                Grain(hz, Math.Max(0, at), 0.05 + 0.06 * rng.NextDouble(), amp * (0.5 + 0.5 * rng.NextDouble()), pan);
+            }
+        }
+
+        private void Grain(double hz, double start, double length, double amp, double pan) =>
+            Tone(hz, start, length, amp: amp, attack: 0.002, decay: 5, pan: pan);
+
+        /// <summary>左右に跳ね返るこだま。少しずつこもらせて、遠ざかって聞こえるようにする。</summary>
+        public void PingPong(double delay, double feedback, double wet)
+        {
+            int d = (int)(delay * Rate);
+            var eL = new double[Length];
+            var eR = new double[Length];
+            double lpL = 0, lpR = 0;
+            for (int i = d; i < Length; i++)
+            {
+                double input = (L[i - d] + R[i - d]) * 0.5;
+                lpL += (input + feedback * eR[i - d] - lpL) * 0.45;
+                lpR += (feedback * eL[i - d] - lpR) * 0.45;
+                eL[i] = lpL;
+                eR[i] = lpR;
+            }
+            for (int i = 0; i < Length; i++)
+            {
+                L[i] += eL[i] * wet;
+                R[i] += eR[i] * wet;
+            }
+        }
+
+        /// <summary>残響（Freeverb 方式: 8つのくし形フィルタ + 4つのオールパス）。左右で長さを少し変えて広がりを出す。</summary>
+        public void Reverb(double wet, double room = 0.84, double damp = 0.25)
+        {
+            int[] combs = { 1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617 };
+            int[] allpasses = { 556, 441, 341, 225 };
+            var input = new double[Length];
+            for (int i = 0; i < Length; i++) input[i] = (L[i] + R[i]) * 0.015;
+
+            double[] Channel(int spread)
+            {
+                var output = new double[Length];
+                foreach (var c in combs)
+                {
+                    var buf = new double[c + spread];
+                    int idx = 0;
+                    double filter = 0;
+                    for (int i = 0; i < Length; i++)
+                    {
+                        double y = buf[idx];
+                        filter = y * (1 - damp) + filter * damp;
+                        buf[idx] = input[i] + filter * room;
+                        if (++idx >= buf.Length) idx = 0;
+                        output[i] += y;
+                    }
+                }
+                foreach (var a in allpasses)
+                {
+                    var buf = new double[a + spread];
+                    int idx = 0;
+                    for (int i = 0; i < Length; i++)
+                    {
+                        double b = buf[idx];
+                        double x = output[i];
+                        output[i] = b - x;
+                        buf[idx] = x + b * 0.5;
+                        if (++idx >= buf.Length) idx = 0;
+                    }
+                }
+                return output;
+            }
+
+            var wl = Channel(0);
+            var wr = Channel(23);
+            for (int i = 0; i < Length; i++)
+            {
+                L[i] += wl[i] * wet * 3;
+                R[i] += wr[i] * wet * 3;
+            }
+        }
+    }
+
+    /// <summary>16bit ステレオの WAV にする。一番大きいところを揃えてから音量を掛け、最後は静かに消す。</summary>
+    private static MemoryStream ToWav(Mix m, double volume)
+    {
+        int n = m.Length;
+        double peak = 1e-9;
+        for (int i = 0; i < n; i++) peak = Math.Max(peak, Math.Max(Math.Abs(m.L[i]), Math.Abs(m.R[i])));
+        // 聞こえ方の大きさに近づけるため、音量は2乗に近い曲線で掛ける（100% でも控えめに）
+        double gain = 0.5 * Math.Pow(volume, 1.6) / peak;
+        int fadeOut = (int)(0.15 * Rate);
 
         var ms = new MemoryStream();
         using (var w = new BinaryWriter(ms, System.Text.Encoding.ASCII, leaveOpen: true))
         {
-            int dataBytes = n * 2;
+            int dataBytes = n * 4;
             w.Write("RIFF"u8.ToArray()); w.Write(36 + dataBytes); w.Write("WAVE"u8.ToArray());
-            w.Write("fmt "u8.ToArray()); w.Write(16); w.Write((short)1); w.Write((short)1);
-            w.Write(SampleRate); w.Write(SampleRate * 2); w.Write((short)2); w.Write((short)16);
+            w.Write("fmt "u8.ToArray()); w.Write(16); w.Write((short)1); w.Write((short)2);
+            w.Write(Rate); w.Write(Rate * 4); w.Write((short)4); w.Write((short)16);
             w.Write("data"u8.ToArray()); w.Write(dataBytes);
-            foreach (var v in samples) w.Write((short)Math.Clamp(v * short.MaxValue, short.MinValue, short.MaxValue));
+            for (int i = 0; i < n; i++)
+            {
+                double f = i > n - fadeOut ? (double)(n - i) / fadeOut : 1;
+                w.Write(ToShort(m.L[i] * gain * f));
+                w.Write(ToShort(m.R[i] * gain * f));
+            }
         }
         ms.Position = 0;
-        var player = new SoundPlayer(ms);
-        player.Load();
-        return player;
+        return ms;
     }
+
+    private static short ToShort(double v) => (short)Math.Clamp(v * short.MaxValue, short.MinValue, short.MaxValue);
 }
