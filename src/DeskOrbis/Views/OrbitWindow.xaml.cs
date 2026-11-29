@@ -324,6 +324,8 @@ public partial class OrbitWindow : Window
         else _running.Clear();
         // 直前に使っていたアプリの日本語入力の状態（画面中央の「A」「あ」が出ないよう引き継ぐ）
         var ime = IsOpen ? null : CaptureForegroundIme();
+        // 定型文の貼り付け先（メニューを開く直前に使っていたアプリ）
+        if (!IsOpen) _pasteTarget = NativeMethods.GetForegroundWindow();
         CancelPendingHide();
         _openGeneration++;
         _launching = false;
@@ -893,7 +895,7 @@ public partial class OrbitWindow : Window
                 if (running) shell.Tag = RunningTag;
                 shell.ToolTip = (running ? "（起動中: クリックでウィンドウに切り替え）\n" : "") + (item.Type == ItemType.Link
                     ? $"{name}\n{target.Target}\n（リンク元: {ItemTree.LocationLabel(settings, target)}）"
-                    : $"{name}\n{target.Target}");
+                    : $"{name}\n{(target.Type == ItemType.Text ? "定型文（選ぶと貼り付け）" : target.Target)}");
             }
 
             var label = new TextBlock
@@ -1645,8 +1647,66 @@ public partial class OrbitWindow : Window
     /// 時間がかかっているときは「確認しています…」を表示する。
     /// </summary>
     /// <param name="source">演出の起点にする要素（選んだ項目のアイコンなど）。</param>
-    private void RunItem(LaunchItem item, FrameworkElement? source = null, bool forceNew = false) =>
-        RunItems(new[] { item }, source, forceNew: forceNew);
+    private void RunItem(LaunchItem item, FrameworkElement? source = null, bool forceNew = false)
+    {
+        if (item.Type == ItemType.Text) PasteText(item, copyOnly: false);
+        else RunItems(new[] { item }, source, forceNew: forceNew);
+    }
+
+    /// <summary>定型文の貼り付け先（メニューを開く直前に前面だったウィンドウ）。</summary>
+    private IntPtr _pasteTarget;
+
+    /// <summary>
+    /// 定型文: 文章をクリップボードに入れ、メニューを閉じて、開く前のアプリに貼り付ける（Ctrl+V を送る）。
+    /// copyOnly のとき、または貼り付け先が無いときはコピーだけ。
+    /// </summary>
+    private async void PasteText(LaunchItem item, bool copyOnly)
+    {
+        if (_launching) return;
+        if (!TrySetClipboard(item.Target))
+        {
+            ShowMessage("クリップボードに入れられませんでした（ほかのアプリが使用中の可能性があります）。もう一度試してください。");
+            return;
+        }
+        if (_getSettings().HistoryEnabled && !FolderBrowser.IsVirtual(item)) _history.Record(item.Id);
+
+        var target = _pasteTarget;
+        bool canPaste = !copyOnly && target != IntPtr.Zero && target != new WindowInteropHelper(this).Handle && NativeMethods.IsWindow(target);
+        CloseMenu();
+        if (!canPaste)
+        {
+            _notify($"「{item.Name}」をコピーしました。貼り付けたい場所で Ctrl+V を押してください。");
+            return;
+        }
+        // メニューが隠れてから、元のアプリを前面に戻して貼り付ける
+        await Task.Delay(150);
+        NativeMethods.SetForegroundWindow(target);
+        await Task.Delay(120);
+        if (NativeMethods.GetForegroundWindow() != target)
+        {
+            _notify($"「{item.Name}」をコピーしました（元のアプリに戻れなかったため、Ctrl+V で貼り付けてください）。");
+            return;
+        }
+        NativeMethods.SendCtrlV();
+    }
+
+    private static bool TrySetClipboard(string text)
+    {
+        // ほかのアプリがクリップボードを開いていると失敗することがあるため、少し待って試し直す
+        for (int i = 0; i < 5; i++)
+        {
+            try
+            {
+                Clipboard.SetDataObject(text, copy: true);
+                return true;
+            }
+            catch (System.Runtime.InteropServices.COMException)
+            {
+                System.Threading.Thread.Sleep(60);
+            }
+        }
+        return false;
+    }
 
     /// <summary>まとめて起動するとき、次の項目を起動するまでの間隔（一度に立ち上がって重くならないように）。</summary>
     private const int GroupLaunchIntervalMs = 150;
@@ -1763,6 +1823,7 @@ public partial class OrbitWindow : Window
             .Where(i => i.Type != ItemType.Group)
             .Select(i => ItemTree.Resolve(settings, i))
             .OfType<LaunchItem>()
+            .Where(i => i.Type != ItemType.Text) // 定型文は貼り付けなので、まとめて起動はしない
             .GroupBy(i => i.Id).Select(g => g.First()) // 同じ項目へのリンクが重なっていても1回だけ
             .ToList();
     }
@@ -2344,6 +2405,20 @@ public partial class OrbitWindow : Window
                     ("\uE70F", "グループを編集...", () => EditGroup(it), true),
                     null,
                     ("\uE74D", "グループを削除...", () => DeleteItem(it), true));
+            }
+            else if (node.Resolved!.Type == ItemType.Text)
+            {
+                var text = node.Resolved!;
+                bool isLink = it.Type == ItemType.Link;
+                ShowContextMenu(
+                    ("\uE77F", "貼り付け", () => PasteText(text, copyOnly: false), true),
+                    ("\uE8C8", "コピーだけ", () => PasteText(text, copyOnly: true), true),
+                    ("\uE70F", isLink ? "リンク元を編集..." : "編集...", () => EditItem(text), true),
+                    ("\uE71B", "ほかの場所にリンク...", () => LinkElsewhere(text), true),
+                    null,
+                    isLink
+                        ? ("\uE711", "リンクを外す", () => DeleteItem(it), true)
+                        : ("\uE74D", "削除...", () => DeleteItem(it), true));
             }
             else
             {
@@ -3494,6 +3569,7 @@ public partial class OrbitWindow : Window
 
     private static string GlyphFor(ItemType type) => type switch
     {
+        ItemType.Text => "\uE8C8",
         ItemType.Url => "",
         ItemType.Folder => "",
         ItemType.File => "",

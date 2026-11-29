@@ -245,7 +245,7 @@ public partial class SettingsWindow : Window
                             : new ItemRow(item, "⤷ " + target.Name, $"リンク元: {ItemTree.LocationLabel(view, target)}"));
                         break;
                     default:
-                        rows.Add(new ItemRow(item, item.Name, item.Target));
+                        rows.Add(new ItemRow(item, item.Name, item.Type == ItemType.Text ? "定型文: " + FirstLine(item.Target) : item.Target));
                         break;
                 }
             }
@@ -258,6 +258,13 @@ public partial class SettingsWindow : Window
             string.Join(ItemTree.PathSeparator, new[] { cat.Name }.Concat(_groupPath.Select(g => g.Name)));
         UpButton.IsEnabled = _groupPath.Count > 0;
         UpdateItemButtons();
+    }
+
+    /// <summary>定型文などの複数行の文章の1行目（一覧の補足用）。</summary>
+    private static string FirstLine(string text)
+    {
+        var line = (text ?? "").Replace("\r", "").Split('\n').FirstOrDefault(l => l.Trim().Length > 0) ?? "";
+        return line.Length > 60 ? line[..60] + "…" : line;
     }
 
     private void UpdateItemButtons()
@@ -1099,6 +1106,7 @@ public partial class SettingsWindow : Window
         {
             if (item.Type == ItemType.Url || IconProvider.IsNetworkPath(item.Target ?? "")) continue;
             var target = Environment.ExpandEnvironmentVariables(item.Target ?? "");
+            if (item.Type == ItemType.Text) continue; // 定型文はファイルではない
             bool exists = item.Type switch
             {
                 ItemType.Folder => Directory.Exists(target),

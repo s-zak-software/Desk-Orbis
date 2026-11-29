@@ -26,7 +26,7 @@ public partial class ItemEditDialog : Window
         // Id が空の項目を渡したときは、入力済みの状態からの「追加」（スタートメニューのアプリの登録など）
         Title = existing == null || existing.Id.Length == 0 ? "項目の追加" : "項目の編集";
 
-        foreach (var type in new[] { ItemType.App, ItemType.File, ItemType.Folder, ItemType.Url })
+        foreach (var type in new[] { ItemType.App, ItemType.File, ItemType.Folder, ItemType.Url, ItemType.Text })
             TypeBox.Items.Add(new ComboBoxItem { Content = ItemTypeText.Of(type), Tag = type });
 
         foreach (var c in containers)
@@ -66,9 +66,17 @@ public partial class ItemEditDialog : Window
         var appVisibility = isApp ? Visibility.Visible : Visibility.Collapsed;
         ArgsLabel.Visibility = ArgsBox.Visibility = appVisibility;
         WorkDirLabel.Visibility = WorkDirBox.Visibility = WorkDirButton.Visibility = appVisibility;
-        BrowseButton.Visibility = type == ItemType.Url ? Visibility.Collapsed : Visibility.Visible;
+        BrowseButton.Visibility = type is ItemType.Url or ItemType.Text ? Visibility.Collapsed : Visibility.Visible;
+        // 定型文は複数行の文章
+        bool isText = type == ItemType.Text;
+        TargetBox.AcceptsReturn = isText;
+        TargetBox.TextWrapping = isText ? TextWrapping.Wrap : TextWrapping.NoWrap;
+        TargetBox.Height = isText ? 110 : double.NaN;
+        TargetBox.VerticalContentAlignment = isText ? VerticalAlignment.Top : VerticalAlignment.Center;
+        TargetBox.VerticalScrollBarVisibility = isText ? ScrollBarVisibility.Auto : ScrollBarVisibility.Hidden;
         TargetLabel.Text = type switch
         {
+            ItemType.Text => "文章",
             ItemType.Url => "URL",
             ItemType.Folder => "フォルダ",
             ItemType.File => "ファイル",
@@ -119,10 +127,11 @@ public partial class ItemEditDialog : Window
     {
         var type = SelectedType;
         var name = NameBox.Text.Trim();
-        var target = TargetBox.Text.Trim().Trim('"');
+        // 定型文は書いたとおりに（前後の空白・引用符も文章の一部）。それ以外はパスなので前後の空白と引用符を除く
+        var target = type == ItemType.Text ? TargetBox.Text : TargetBox.Text.Trim().Trim('"');
 
         string? error = null;
-        if (target.Length == 0) error = $"{TargetLabel.Text}を入力してください。";
+        if (target.Trim().Length == 0) error = $"{TargetLabel.Text}を入力してください。";
         else if (name.Length == 0) error = "名前を入力してください。";
         else if (CategoryBox.SelectedItem == null) error = "場所を選択してください。";
         else if (type == ItemType.Url &&

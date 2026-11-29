@@ -100,6 +100,9 @@ public enum ItemType
 
     /// <summary>リンク（別の場所にある項目への参照）。LinkTargetId の項目として起動する。</summary>
     Link,
+
+    /// <summary>定型文。Target の文章を、メニューを開く前のアプリに貼り付ける（またはコピーする）。</summary>
+    Text,
 }
 
 public sealed class LaunchItem

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -189,7 +190,14 @@ public partial class SearchPanel : UserControl
 
     /// <summary>行の補足に出す対象。スタートメニューのアプリは内部名（shell:AppsFolder\…）の代わりに分かる言葉で。</summary>
     private static string TargetText(LaunchItem item) =>
-        item.Target.StartsWith(CatalogApp.TargetPrefix, StringComparison.OrdinalIgnoreCase) ? "スタートメニューのアプリ" : item.Target;
+        item.Type == ItemType.Text ? "定型文: " + FirstLine(item.Target)
+        : item.Target.StartsWith(CatalogApp.TargetPrefix, StringComparison.OrdinalIgnoreCase) ? "スタートメニューのアプリ" : item.Target;
+
+    private static string FirstLine(string text)
+    {
+        var line = (text ?? "").Replace("\r", "").Split('\n').FirstOrDefault(l => l.Trim().Length > 0) ?? "";
+        return line.Length > 40 ? line[..40] + "…" : line;
+    }
 
     /// <summary>「たった今」「5分前」「3時間前」「昨日」「11/20」。</summary>
     private static string RelativeTime(DateTime at)
@@ -289,6 +297,7 @@ public partial class SearchPanel : UserControl
 
     private static string GlyphFor(ItemType type) => type switch
     {
+        ItemType.Text => "\uE8C8",
         ItemType.Url => "",
         ItemType.Folder => "",
         ItemType.File => "",

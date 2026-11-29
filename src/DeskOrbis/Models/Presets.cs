@@ -89,6 +89,7 @@ public static class ItemTypeText
         ItemType.Url => "URL",
         ItemType.Group => "グループ",
         ItemType.Link => "リンク",
+        ItemType.Text => "定型文",
         _ => type.ToString(),
     };
 }
