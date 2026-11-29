@@ -647,6 +647,7 @@ public partial class OrbitWindow : Window
         InitEffects();
         InitDrag();
         InitHome();
+        InitFileDrop();
         Root.Children.Add(_message);
     }
 
