@@ -146,8 +146,18 @@
                         <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
                             <TextBlock Text="操作音" VerticalAlignment="Center" />
                             <ComboBox x:Name="SoundThemeBox" Width="230" Margin="14,0,0,0" SelectionChanged="SoundThemeBox_SelectionChanged" />
-                            <Button x:Name="PlayOpenSoundButton" Content="開く音" Margin="10,0,0,0" Click="PlayOpenSound_Click" ToolTip="メニューを開くときの音を鳴らす" />
-                            <Button x:Name="PlayLaunchSoundButton" Content="起動の音" Margin="6,0,0,0" Click="PlayLaunchSound_Click" ToolTip="項目を起動するときの音を鳴らす" />
+                        </StackPanel>
+                        <StackPanel x:Name="SoundScenesPanel" Orientation="Horizontal" Margin="0,10,0,0">
+                            <TextBlock Text="鳴らす場面" VerticalAlignment="Center" Margin="0,0,14,0" />
+                            <CheckBox x:Name="SoundOnOpenCheck" Content="開くとき" MinWidth="0" />
+                            <Button Content="&#xE768;" ToolTip="開くときの音を聞く" Click="PlayOpenSound_Click"
+                                    FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Padding="8,4" Margin="4,0,22,0" />
+                            <CheckBox x:Name="SoundOnRotateCheck" Content="回転するとき" MinWidth="0" />
+                            <Button Content="&#xE768;" ToolTip="リングを回すときの音を聞く（時計回り → 反時計回り）" Click="PlayRotateSound_Click"
+                                    FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Padding="8,4" Margin="4,0,22,0" />
+                            <CheckBox x:Name="SoundOnLaunchCheck" Content="起動するとき" MinWidth="0" />
+                            <Button Content="&#xE768;" ToolTip="起動するときの音を聞く" Click="PlayLaunchSound_Click"
+                                    FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Padding="8,4" Margin="4,0,0,0" />
                         </StackPanel>
                         <StackPanel x:Name="SoundVolumePanel" Orientation="Horizontal" Margin="0,10,0,0">
                             <TextBlock Text="音量" VerticalAlignment="Center" />
@@ -157,7 +167,7 @@
                             <TextBlock x:Name="SoundVolumeText" VerticalAlignment="Center" MinWidth="50" />
                         </StackPanel>
                         <TextBlock TextWrapping="Wrap" Opacity="0.7" Margin="0,4,0,0"
-                                   Text="メニューを開くときと、項目を起動するときに鳴らします。どれも宇宙をイメージして Desk-Orbis が作った音です（Windows の音量にも従います）。" />
+                                   Text="▶ で試し聞きできます。回転の音はホイールや方向キーでリングを回すたびに鳴り、時計回りは少し高く、反時計回りは少し低く鳴ります。どれも宇宙をイメージして Desk-Orbis が作った音です（Windows の音量にも従います）。" />
                         <CheckBox x:Name="StarCheck" Content="星のきらめき（円を宇宙に見立てた演出）" Margin="0,14,0,0" />
                         <TextBlock TextWrapping="Wrap" Opacity="0.7" Margin="28,4,0,0"
                                    Text="星がまたたくアニメーションで、少しだけ PC に負荷がかかります（メニューを開いている間だけ動きます）。「アニメーションを有効にする」がオフのときは、星は止まった表示になります。" />

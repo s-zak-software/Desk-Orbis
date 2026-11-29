@@ -108,6 +108,11 @@ public partial class SettingsWindow : Window
             ? SoundThemeBox.Items.Cast<ComboBoxItem>().FirstOrDefault(i => i.Tag is SoundTheme t && t == work.SoundTheme) ?? SoundThemeBox.Items[1]
             : SoundThemeBox.Items[0];
         SoundVolumeSlider.Value = Math.Clamp(work.SoundVolume, 10, 100);
+        SoundOnOpenCheck.IsChecked = work.SoundOnOpen;
+        SoundOnRotateCheck.IsChecked = work.SoundOnRotate;
+        SoundOnLaunchCheck.IsChecked = work.SoundOnLaunch;
+        foreach (var check in new[] { SoundOnOpenCheck, SoundOnRotateCheck, SoundOnLaunchCheck })
+            check.Click += (_, _) => MarkDirty();
         UpdateSoundUi();
         _soundUiReady = true;
         StarCheck.IsChecked = work.StarEffect;
@@ -911,14 +916,13 @@ public partial class SettingsWindow : Window
     {
         bool on = SelectedSoundTheme != null;
         SoundVolumePanel.IsEnabled = on;
-        PlayOpenSoundButton.IsEnabled = on;
-        PlayLaunchSoundButton.IsEnabled = on;
+        SoundScenesPanel.IsEnabled = on;
         SoundVolumeText.Text = $"{(int)SoundVolumeSlider.Value} %";
     }
 
-    private void PreviewSound(bool launch)
+    private void PreviewSound(SoundKind kind)
     {
-        if (SelectedSoundTheme is SoundTheme theme) UiSounds.Play(theme, launch, (int)SoundVolumeSlider.Value);
+        if (SelectedSoundTheme is SoundTheme theme) UiSounds.Play(theme, kind, (int)SoundVolumeSlider.Value);
     }
 
     private void SoundThemeBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -927,7 +931,7 @@ public partial class SettingsWindow : Window
         if (!_soundUiReady) return;
         UpdateSoundUi();
         MarkDirty();
-        PreviewSound(launch: false); // 選んだらすぐ試しに鳴らす
+        PreviewSound(SoundKind.Open); // 選んだらすぐ試しに鳴らす
     }
 
     private void SoundVolumeSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -938,15 +942,26 @@ public partial class SettingsWindow : Window
         if (_soundPreviewTimer == null)
         {
             _soundPreviewTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
-            _soundPreviewTimer.Tick += (_, _) => { _soundPreviewTimer.Stop(); PreviewSound(launch: false); };
+            _soundPreviewTimer.Tick += (_, _) => { _soundPreviewTimer.Stop(); PreviewSound(SoundKind.Open); };
         }
         _soundPreviewTimer.Stop();
         _soundPreviewTimer.Start();
     }
 
-    private void PlayOpenSound_Click(object sender, RoutedEventArgs e) => PreviewSound(launch: false);
+    private void PlayOpenSound_Click(object sender, RoutedEventArgs e) => PreviewSound(SoundKind.Open);
 
-    private void PlayLaunchSound_Click(object sender, RoutedEventArgs e) => PreviewSound(launch: true);
+    private void PlayLaunchSound_Click(object sender, RoutedEventArgs e) => PreviewSound(SoundKind.Launch);
+
+    /// <summary>回転の音: 時計回りを3回、続けて反時計回りを3回（ホイールで回したときの感じ）。</summary>
+    private async void PlayRotateSound_Click(object sender, RoutedEventArgs e)
+    {
+        foreach (var kind in new[] { SoundKind.RotateClockwise, SoundKind.RotateClockwise, SoundKind.RotateClockwise,
+                     SoundKind.RotateCounterClockwise, SoundKind.RotateCounterClockwise, SoundKind.RotateCounterClockwise })
+        {
+            PreviewSound(kind);
+            await System.Threading.Tasks.Task.Delay(kind == SoundKind.RotateClockwise ? 160 : 170);
+        }
+    }
 
     private void MenuScaleSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
@@ -1081,6 +1096,9 @@ public partial class SettingsWindow : Window
         }
         else next.Sounds = false; // 「なし」でも、前に選んでいた種類は残す
         next.SoundVolume = (int)SoundVolumeSlider.Value;
+        next.SoundOnOpen = SoundOnOpenCheck.IsChecked == true;
+        next.SoundOnRotate = SoundOnRotateCheck.IsChecked == true;
+        next.SoundOnLaunch = SoundOnLaunchCheck.IsChecked == true;
         next.StarEffect = StarCheck.IsChecked == true;
         if (LaunchEffectBox.SelectedItem is ComboBoxItem { Tag: LaunchEffect launchEffect }) next.LaunchEffect = launchEffect;
         next.Categories = categories.OrderBy(c => c.Slot).Select(c => new Category

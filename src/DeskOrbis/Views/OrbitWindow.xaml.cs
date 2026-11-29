@@ -1375,6 +1375,7 @@ public partial class OrbitWindow : Window
         _innerCenter += step;
         AnimateTween(_innerItemsTween, _innerItemsPos, _innerCenter);
         SelectInnerSibling(_innerNodes[Mod(_innerCenter, n)]);
+        PlayRotateSound(step > 0);
     }
 
     /// <summary>指定した項目が dir の向きに来るよう、内側のリングを回す（最短方向）。</summary>
@@ -1384,9 +1385,11 @@ public partial class OrbitWindow : Window
         int k = (int)Math.Round(RingOffset(node.Index, _innerItemsTween.Target, n));
         double angle = InnerNodeTargetAngle(node);
         double newAnchor = _groupAnchorTween.Target + k * SlotAngle + NormalizeSigned(dir - angle);
+        double turn = newAnchor - _groupAnchorTween.Target;
         _innerCenter = (int)Math.Round(_innerItemsTween.Target) + k;
         AnimateTween(_innerItemsTween, _innerItemsPos, _innerCenter);
         AnimateTween(_groupAnchorTween, _groupAnchor, newAnchor);
+        if (k != 0 || Math.Abs(turn) > 0.5) PlayRotateSound(k != 0 ? k > 0 : turn < 0);
     }
 
     /// <summary>階層表示中の方向キー。内側のリング＝カテゴリのリングと同じ考え方で扱う。</summary>
@@ -1913,13 +1916,18 @@ public partial class OrbitWindow : Window
         _outerCenter += step;
         AnimateTween(_outerTween, _outerPos, _outerCenter);
         RefreshFocus();
+        PlayRotateSound(step > 0);
     }
 
     private void RotateInnerBy(double delta)
     {
         if (Math.Abs(delta) < 0.001) return;
         AnimateTween(_innerTween, _innerRotation, _innerTween.Target + delta);
+        PlayRotateSound(delta < 0); // 角度が減る＝時計回り側の隣が来る
     }
+
+    /// <summary>リングを回したときの操作音（設定でオンのとき）。</summary>
+    private void PlayRotateSound(bool clockwise) => UiSounds.PlayRotate(_getSettings(), clockwise);
 
     /// <summary>回転完了後の角度（アニメーション途中でも最終値で判断する）。</summary>
     private double TargetAngle(CategoryNode node) => Mod(node.Slot * SlotAngle + _innerTween.Target, 360);

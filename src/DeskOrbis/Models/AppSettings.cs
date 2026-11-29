@@ -62,6 +62,15 @@ public sealed class AppSettings
     /// <summary>操作音の音量（%）。10〜100。</summary>
     public int SoundVolume { get; set; } = 60;
 
+    /// <summary>操作音を鳴らす場面: メニューを開くとき。</summary>
+    public bool SoundOnOpen { get; set; } = true;
+
+    /// <summary>操作音を鳴らす場面: リングを回すとき（ホイール・方向キー）。</summary>
+    public bool SoundOnRotate { get; set; } = true;
+
+    /// <summary>操作音を鳴らす場面: 項目を起動するとき。</summary>
+    public bool SoundOnLaunch { get; set; } = true;
+
     /// <summary>
     /// 初回の案内を表示済みか。初めての起動（初期設定を作ったとき）だけ false にして案内を出す。
     /// 以前の設定ファイルにはこの項目が無いので、既定は true（更新した人には出さない）。

@@ -8,15 +8,28 @@ using DeskOrbis.Models;
 namespace DeskOrbis.Services;
 
 /// <summary>
-/// 操作音（メニューを開く・起動する）。宇宙・神秘的な雰囲気の短い音を、その場で波形から作って鳴らす（音声ファイルを同梱しない）。
-/// 音色は種類ごとに「開く音」と「起動する音」の組。どれも残響（宇宙の広がり）を付けたステレオ音。
+/// 操作音（メニューを開く・リングを回す・起動する）の場面。
+/// </summary>
+public enum SoundKind
+{
+    Open,
+    Launch,
+    /// <summary>時計回りに回す（少し高い音）。</summary>
+    RotateClockwise,
+    /// <summary>反時計回りに回す（少し低い音）。</summary>
+    RotateCounterClockwise,
+}
+
+/// <summary>
+/// 操作音（メニューを開く・リングを回す・起動する）。宇宙・神秘的な雰囲気の短い音を、その場で波形から作って鳴らす（音声ファイルを同梱しない）。
+/// 音色は種類ごとに「開く音」「回転の音」「起動する音」の組。どれも残響（宇宙の広がり）を付けたステレオ音。
 /// </summary>
 public static class UiSounds
 {
     private const int Rate = 44100;
 
-    /// <summary>作った音の控え（種類・開く/起動・音量ごと）。1つ作るのに数十ミリ秒かかるので、使い回す。</summary>
-    private static readonly ConcurrentDictionary<(SoundTheme, bool, int), Lazy<SoundPlayer?>> Cache = new();
+    /// <summary>作った音の控え（種類・場面・音量ごと）。1つ作るのに数十ミリ秒かかるので、使い回す。</summary>
+    private static readonly ConcurrentDictionary<(SoundTheme, SoundKind, int), Lazy<SoundPlayer?>> Cache = new();
 
     /// <summary>設定画面の一覧用の名前。</summary>
     public static readonly (SoundTheme Theme, string Label)[] Themes =
@@ -31,12 +44,19 @@ public static class UiSounds
 
     public static void PlayOpen(AppSettings s)
     {
-        if (s.Sounds) Play(s.SoundTheme, launch: false, s.SoundVolume);
+        if (s.Sounds && s.SoundOnOpen) Play(s.SoundTheme, SoundKind.Open, s.SoundVolume);
     }
 
     public static void PlayLaunch(AppSettings s)
     {
-        if (s.Sounds) Play(s.SoundTheme, launch: true, s.SoundVolume);
+        if (s.Sounds && s.SoundOnLaunch) Play(s.SoundTheme, SoundKind.Launch, s.SoundVolume);
+    }
+
+    /// <summary>リングを1つ回したとき。時計回りは少し高く、反時計回りは少し低く鳴らす。</summary>
+    public static void PlayRotate(AppSettings s, bool clockwise)
+    {
+        if (s.Sounds && s.SoundOnRotate)
+            Play(s.SoundTheme, clockwise ? SoundKind.RotateClockwise : SoundKind.RotateCounterClockwise, s.SoundVolume);
     }
 
     /// <summary>今の設定の音を裏で作っておく（初めて鳴らすときに待たせないように）。</summary>
@@ -46,17 +66,16 @@ public static class UiSounds
         var (theme, volume) = (s.SoundTheme, s.SoundVolume);
         Task.Run(() =>
         {
-            Get(theme, false, volume);
-            Get(theme, true, volume);
+            foreach (var kind in Enum.GetValues<SoundKind>()) Get(theme, kind, volume);
         });
     }
 
     /// <summary>指定の音を鳴らす（設定画面の試し聞きにも使う）。</summary>
-    public static void Play(SoundTheme theme, bool launch, int volume)
+    public static void Play(SoundTheme theme, SoundKind kind, int volume)
     {
         try
         {
-            Get(theme, launch, volume)?.Play(); // 非同期（鳴らし終わりを待たない）。前の音は止まる
+            Get(theme, kind, volume)?.Play(); // 非同期（鳴らし終わりを待たない）。前の音は止まる
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or TimeoutException)
         {
@@ -64,19 +83,23 @@ public static class UiSounds
         }
     }
 
-    private static SoundPlayer? Get(SoundTheme theme, bool launch, int volume)
+    private static SoundPlayer? Get(SoundTheme theme, SoundKind kind, int volume)
     {
         volume = Math.Clamp(volume / 10 * 10, 10, 100);
         if (!Enum.IsDefined(theme)) theme = SoundTheme.Stardust;
-        return Cache.GetOrAdd((theme, launch, volume), key => new Lazy<SoundPlayer?>(() => Build(key.Item1, key.Item2, key.Item3))).Value;
+        return Cache.GetOrAdd((theme, kind, volume), key => new Lazy<SoundPlayer?>(() => Build(key.Item1, key.Item2, key.Item3))).Value;
     }
 
-    private static SoundPlayer? Build(SoundTheme theme, bool launch, int volume)
+    private static SoundPlayer? Build(SoundTheme theme, SoundKind kind, int volume)
     {
         try
         {
-            var mix = Compose(theme, launch);
-            var player = new SoundPlayer(ToWav(mix, volume / 100.0));
+            bool rotate = kind is SoundKind.RotateClockwise or SoundKind.RotateCounterClockwise;
+            var mix = rotate
+                ? ComposeRotate(theme, kind == SoundKind.RotateClockwise)
+                : Compose(theme, kind == SoundKind.Launch);
+            // 回転の音は何度も続けて鳴るので、開く・起動の音より小さめに
+            var player = new SoundPlayer(ToWav(mix, volume / 100.0 * (rotate ? 0.7 : 1)));
             player.Load();
             return player;
         }
@@ -103,6 +126,48 @@ public static class UiSounds
 
     private static readonly (double Ratio, double Amp, double Decay)[] SoftPartials =
         { (1, 1, 1), (2, 0.14, 1.3), (3, 0.04, 1.6) };
+
+    /// <summary>
+    /// リングを回す音: ホイールで続けて回しても邪魔にならない、ごく短い音。
+    /// 次の音が鳴ると前の音は止まるので、余韻は短め。時計回りは少し高く、反時計回りは少し低く。
+    /// </summary>
+    private static Mix ComposeRotate(SoundTheme theme, bool clockwise)
+    {
+        double up = clockwise ? 2 : 0; // 半音2つ分の高さの違い
+        var m = new Mix(0.5);
+        switch (theme)
+        {
+            case SoundTheme.CosmicBell:
+                m.Tone(N(84 + up), 0, 0.3, amp: 1, decay: 7, partials: ChurchBellPartials, detuneCents: 5);
+                m.Reverb(wet: 0.28, room: 0.78);
+                break;
+            case SoundTheme.Nebula:
+                m.Tone(N(81 + up), 0, 0.2, amp: 0.8, attack: 0.012, decay: 5, partials: SoftPartials, detuneCents: 10, pan: -0.3);
+                m.Tone(N(88 + up), 0, 0.2, amp: 0.6, attack: 0.012, decay: 5, partials: SoftPartials, detuneCents: 10, pan: 0.3);
+                m.Reverb(wet: 0.34, room: 0.8);
+                break;
+            case SoundTheme.ShootingStar:
+                // 回す向きに、すっと流れる
+                m.Tone(clockwise ? 1700 : 2500, 0, 0.08, amp: 0.8, attack: 0.004, decay: 3, partials: SoftPartials,
+                    hzEnd: clockwise ? 2500 : 1700, pan: clockwise ? -0.5 : 0.5, panEnd: clockwise ? 0.5 : -0.5);
+                m.Reverb(wet: 0.26, room: 0.76);
+                break;
+            case SoundTheme.DeepSpace:
+                m.Tone(N(76 + up), 0, 0.14, amp: 0.9, attack: 0.003, decay: 7, partials: SoftPartials, fmRatio: 1.5, fmIndex: 0.5);
+                m.PingPong(delay: 0.09, feedback: 0.3, wet: 0.4);
+                m.Reverb(wet: 0.2, room: 0.76);
+                break;
+            case SoundTheme.Crystal:
+                m.Tone(N(100 + up), 0, 0.18, amp: 0.8, decay: 6.5, fmRatio: 3.5, fmIndex: 1.1, partials: SoftPartials);
+                m.Reverb(wet: 0.26, room: 0.78);
+                break;
+            default: // 星くず
+                m.Tone(N(96 + up), 0, 0.14, amp: 0.9, decay: 6, partials: BellPartials);
+                m.Reverb(wet: 0.24, room: 0.78);
+                break;
+        }
+        return m;
+    }
 
     private static Mix Compose(SoundTheme theme, bool launch)
     {
