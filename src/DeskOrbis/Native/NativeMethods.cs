@@ -62,8 +62,7 @@ internal static class NativeMethods
     /// <summary>
     /// 前面のアプリから確実に前面を取る（SetForegroundWindow が断られる場面向け）。
     /// Windows は「最後にキー入力を受けたアプリ」以外が前面を奪うのを断るため、Alt を1回押したことにしてから前面に出す。
-    /// 押した Alt は前面に出た後で離す（その間に「何もしないキー」を挟み、どのアプリもメニューバーに入らないようにする）。
-    /// ユーザーが Alt を押したままのときは、離すのはユーザーに任せる（押したままの状態を崩さない）。
+    /// 押した Alt は前面に出た後で必ず離す（その間に「何もしないキー」を挟み、どのアプリもメニューバーに入らないようにする）。
     /// </summary>
     public static bool ForceForeground(IntPtr hwnd)
     {

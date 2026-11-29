@@ -291,6 +291,10 @@ public partial class OrbitWindow : Window
         BuildChrome();
 
         Deactivated += (_, _) => { if (!HoldOpen) CloseMenu(); };
+        // Alt+Space で開くと、Space はホットキーとして消費され、このウィンドウには「Alt を離した」だけが届く。
+        // Windows はそれを Alt の単独押しとみなしてシステムメニューの操作中（SC_KEYMENU）に入り、
+        // キー操作が効かなくなる（↓ でシステムメニューが開く）。メニューにはメニューバーもシステムメニューも要らないので受け付けない
+        SourceInitialized += (_, _) => HwndSource.FromHwnd(new WindowInteropHelper(this).Handle)?.AddHook(BlockKeyMenu);
         PreviewMouseRightButtonUp += OnPreviewMouseRightButtonUp;
         PreviewKeyDown += OnPreviewKeyDown;
         // 右クリックメニューのキー（アプリケーションキー・Shift+F10）は離したときに開くため、そちらも止める
@@ -305,6 +309,14 @@ public partial class OrbitWindow : Window
         PreviewTextInput += OnPreviewTextInput;
         _messageTimer.Tick += (_, _) => HideMessage();
         _hoverTimer.Tick += (_, _) => CommitHover();
+    }
+
+    private static IntPtr BlockKeyMenu(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        const int WM_SYSCOMMAND = 0x0112;
+        const int SC_KEYMENU = 0xF100;
+        if (msg == WM_SYSCOMMAND && ((int)wParam & 0xFFF0) == SC_KEYMENU) handled = true;
+        return IntPtr.Zero;
     }
 
     private bool AnimationEnabled => _getSettings().Animation;
