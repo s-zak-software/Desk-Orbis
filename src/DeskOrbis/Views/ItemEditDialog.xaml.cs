@@ -23,7 +23,8 @@ public partial class ItemEditDialog : Window
     {
         InitializeComponent();
         _existing = existing;
-        Title = existing == null ? "項目の追加" : "項目の編集";
+        // Id が空の項目を渡したときは、入力済みの状態からの「追加」（スタートメニューのアプリの登録など）
+        Title = existing == null || existing.Id.Length == 0 ? "項目の追加" : "項目の編集";
 
         foreach (var type in new[] { ItemType.App, ItemType.File, ItemType.Folder, ItemType.Url })
             TypeBox.Items.Add(new ComboBoxItem { Content = ItemTypeText.Of(type), Tag = type });

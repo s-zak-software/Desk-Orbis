@@ -250,13 +250,18 @@ public partial class OrbitWindow : Window
     private readonly Func<bool> _canEdit;
     private readonly Action _openSettings;
     private readonly HistoryStore _history;
+    private readonly AppCatalog _apps;
+    private const int MaxAppResults = 20;
 
     /// <param name="applySettings">編集結果を保存・反映する。エラー時はメッセージを返す。</param>
     /// <param name="canEdit">メニューから編集してよいか（設定画面を開いている間は false）。</param>
     /// <param name="openSettings">設定画面を開く。</param>
     public OrbitWindow(Func<AppSettings> getSettings, IconProvider icons,
-        Func<AppSettings, string?> applySettings, Func<bool> canEdit, Action openSettings, HistoryStore history)
+        Func<AppSettings, string?> applySettings, Func<bool> canEdit, Action openSettings, HistoryStore history, AppCatalog apps)
     {
+        _apps = apps;
+        // 一覧を読み込み終えたら、表示中の検索結果に反映する
+        _apps.Updated += () => Dispatcher.BeginInvoke(() => { if (_searchActive) _search.RefreshResults(); });
         _getSettings = getSettings;
         _icons = icons;
         _applySettings = applySettings;
@@ -598,7 +603,7 @@ public partial class OrbitWindow : Window
             IconProvider.IsNetworkPath(item.Target)
                 ? (_icons.TryGetCached(item, out var cached) ? cached : null) // ネットワーク上は待たせない
                 : _icons.Get(item),
-            RecentItems);
+            RecentItems, SearchApps);
         _search.LaunchRequested += (item, source) => RunItem(item, source);
         _search.CloseRequested += CloseSearch;
         _search.TypedWhileHidden += () => { if (IsOpen && !_searchActive && _drag == null) OpenSearch("", keepInput: true); };
@@ -1979,6 +1984,7 @@ public partial class OrbitWindow : Window
         CancelHover();
         HideMessage();
         _searchActive = true;
+        if (_getSettings().SearchStartMenuApps) _apps.RefreshIfStale(TimeSpan.FromMinutes(5));
 
         var prev = _selected;
         _selected = null;
@@ -2023,16 +2029,35 @@ public partial class OrbitWindow : Window
         var items = settings.Items.Where(i => i.Enabled && ItemTree.IsLaunchable(i)).GroupBy(i => i.Id).ToDictionary(g => g.Key, g => g.First());
         var categories = settings.Categories.GroupBy(c => c.Id).ToDictionary(g => g.Key, g => g.First());
         var list = new List<RecentItem>();
+        var apps = settings.SearchStartMenuApps
+            ? _apps.Apps.GroupBy(a => a.HistoryId).ToDictionary(g => g.Key, g => g.First())
+            : new Dictionary<string, CatalogApp>();
         foreach (var entry in _history.Entries)
         {
-            if (!items.TryGetValue(entry.ItemId, out var item) || !categories.ContainsKey(item.CategoryId)) continue;
-            list.Add(new RecentItem(item, ItemTree.LocationLabel(settings, item), entry.LaunchedAt));
+            if (items.TryGetValue(entry.ItemId, out var item) && categories.ContainsKey(item.CategoryId))
+                list.Add(new RecentItem(item, ItemTree.LocationLabel(settings, item), entry.LaunchedAt));
+            else if (apps.TryGetValue(entry.ItemId, out var app))
+                list.Add(new RecentItem(app.ToItem(), "スタートメニューのアプリ", entry.LaunchedAt));
+            else continue;
             if (list.Count >= MaxRecentShown) break;
         }
         return list;
     }
 
     private const int MaxRecentShown = 20;
+
+    /// <summary>検索: スタートメニューのアプリ（登録していないもの）。登録済みと同じ名前・同じ対象のものは出さない。</summary>
+    private IReadOnlyList<LaunchItem> SearchApps(string query)
+    {
+        var settings = _getSettings();
+        if (!settings.SearchStartMenuApps) return Array.Empty<LaunchItem>();
+        var registered = settings.Items.Where(ItemTree.IsLaunchable).ToList();
+        var skipNames = new HashSet<string>(registered.Select(i => i.Name), StringComparer.CurrentCultureIgnoreCase);
+        var skipTargets = new HashSet<string>(registered.Select(i => i.Target), StringComparer.OrdinalIgnoreCase);
+        return ItemSearch.SearchApps(_apps.Apps.Where(a => !skipTargets.Contains(a.Target)), query, skipNames, MaxAppResults)
+            .Select(a => a.ToItem())
+            .ToList();
+    }
 
     /// <summary>検索を閉じてホームに戻る。</summary>
     private void CloseSearch()
@@ -2076,7 +2101,12 @@ public partial class OrbitWindow : Window
     private void OnPreviewMouseRightButtonUp(object sender, MouseButtonEventArgs e)
     {
         e.Handled = true;
-        if (_searchActive || _drag != null) return;
+        if (_drag != null) return;
+        if (_searchActive)
+        {
+            ShowSearchContextMenu();
+            return;
+        }
         CancelHover();
         var p = e.GetPosition(Root);
 
@@ -2292,10 +2322,61 @@ public partial class OrbitWindow : Window
             _level = Level.Home;
             RefreshFocus();
         }
+
+        // 検索中に編集・登録した場合（検索結果の右クリックなど）は、リングを隠したまま検索を続ける
+        if (_searchActive)
+        {
+            SetRingsVisible(false);
+            AnimateDisc(1.0);
+        }
     }
 
     private static string ContainerLabel(AppSettings s, string categoryId, string? groupId) =>
         ItemTree.Containers(s).FirstOrDefault(c => c.CategoryId == categoryId && c.GroupId == groupId)?.Label ?? "";
+
+    /// <summary>検索結果の右クリック: 起動、スタートメニューのアプリはリングに登録、登録項目は編集。</summary>
+    private void ShowSearchContextMenu()
+    {
+        var item = _search.ItemUnderMouse();
+        if (item == null) return;
+        if (CatalogApp.IsCatalogItem(item))
+            ShowContextMenu(
+                ("\uE768", "起動", () => RunItem(item), true),
+                ("\uE710", "リングに登録...", () => RegisterApp(item), true));
+        else
+            ShowContextMenu(
+                ("\uE768", "起動", () => RunItem(item), true),
+                ("\uE70F", "編集...", () => EditItem(item), true));
+    }
+
+    /// <summary>スタートメニューのアプリを、入力済みの追加画面から登録する。</summary>
+    private void RegisterApp(LaunchItem app)
+    {
+        if (!EnsureEditable()) return;
+        var settings = _getSettings();
+        var first = settings.Categories.OrderBy(c => c.Slot).FirstOrDefault();
+        if (first == null)
+        {
+            ShowMessage("先にカテゴリを作ってください（ホームで空いている方向を右クリック）。", isError: false);
+            return;
+        }
+        var template = new LaunchItem { Id = "", Name = app.Name, Type = ItemType.App, Target = app.Target };
+        var dlg = new ItemEditDialog(template, ItemTree.Containers(settings), first.Id, null) { Owner = this };
+        if (WithDialog(() => dlg.ShowDialog()) != true) return;
+
+        var item = dlg.Result;
+        item.Id = Guid.NewGuid().ToString("N");
+        bool saved = ApplyEdit(s =>
+        {
+            item.Order = ItemTree.NextOrder(s, item.CategoryId, item.ParentId);
+            s.Items.Add(item);
+        }, null);
+        if (saved)
+        {
+            ShowMessage($"「{item.Name}」を「{ContainerLabel(_getSettings(), item.CategoryId, item.ParentId)}」に登録しました。", isError: false);
+            _search.RefreshResults();
+        }
+    }
 
     private void AddItem(string categoryId, string? groupId)
     {

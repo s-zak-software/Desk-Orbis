@@ -29,6 +29,9 @@ public sealed class AppSettings
     /// </summary>
     public bool ShowRecent { get; set; } = true;
 
+    /// <summary>検索で、スタートメニューの「すべてのアプリ」（登録していないアプリ）も探す。</summary>
+    public bool SearchStartMenuApps { get; set; } = true;
+
     /// <summary>円（背景）の色 "#RRGGBB"。</summary>
     public string DiscColor { get; set; } = AppearancePresets.DefaultDiscColor;
 

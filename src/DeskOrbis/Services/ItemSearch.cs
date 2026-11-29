@@ -54,6 +54,35 @@ public static class ItemSearch
             .ToList();
     }
 
+    /// <summary>
+    /// スタートメニューのアプリを名前で探す（登録項目と同じ比べ方）。skipNames の名前（登録済み）は除く。
+    /// </summary>
+    public static List<CatalogApp> SearchApps(IEnumerable<CatalogApp> apps, string query, ISet<string> skipNames, int max)
+    {
+        var terms = (query ?? "").Split(new[] { ' ', '　', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+        if (terms.Length == 0) return new List<CatalogApp>();
+        var results = new List<(CatalogApp App, int Score)>();
+        foreach (var app in apps)
+        {
+            if (skipNames.Contains(app.Name)) continue;
+            int score = 0;
+            foreach (var term in terms)
+            {
+                int i = Compare.IndexOf(app.Name, term, Options);
+                // 名前の先頭一致 ＞ 名前の部分一致 ＞ 内部名（英語名・実行ファイル名。例: 電卓 = Microsoft.WindowsCalculator）
+                int s = i == 0 ? 100 : i > 0 ? 60 : Compare.IndexOf(app.ParsingName, term, Options) >= 0 ? 20 : 0;
+                if (s == 0)
+                {
+                    score = 0;
+                    break;
+                }
+                score += s;
+            }
+            if (score > 0) results.Add((app, score));
+        }
+        return results.OrderByDescending(r => r.Score).ThenBy(r => r.App.Name.Length).Take(max).Select(r => r.App).ToList();
+    }
+
     /// <summary>名前の先頭一致 ＞ 名前の部分一致 ＞ 場所（カテゴリ名・グループ名） ＞ パス・URL。一致しなければ 0。</summary>
     private static int ScoreTerm(LaunchItem item, string location, string term)
     {

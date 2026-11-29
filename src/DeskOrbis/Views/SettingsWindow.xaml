@@ -140,6 +140,12 @@
                         <TextBlock TextWrapping="Wrap" Opacity="0.7" Margin="0,4,0,0"
                                    Text="項目を起動するとき、メニューが閉じる前に約0.4秒の演出を入れます（起動は同時に始まるので、アプリの立ち上がりは遅くなりません）。「アニメーションを有効にする」がオフのときは演出なしで閉じます。" />
 
+                        <TextBlock Text="検索" FontWeight="SemiBold" FontSize="15" Margin="0,28,0,0" />
+                        <CheckBox x:Name="SearchAppsCheck" Content="スタートメニューのアプリも検索する（登録していないアプリも、名前を打てば起動できます）"
+                                  Margin="0,8,0,0" />
+                        <TextBlock TextWrapping="Wrap" Opacity="0.7" Margin="28,2,0,0"
+                                   Text="見つけたアプリは、検索結果を右クリック →「リングに登録...」でリングに追加できます。" />
+
                         <TextBlock Text="履歴" FontWeight="SemiBold" FontSize="15" Margin="0,28,0,0" />
                         <CheckBox x:Name="HistoryCheck" Content="起動した項目を履歴に記録する"
                                   Margin="0,8,0,0" />

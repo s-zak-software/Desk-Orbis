@@ -17,6 +17,7 @@ public partial class App : Application
     private AppSettings _settings = null!;
     private IconProvider _icons = null!;
     private HistoryStore _history = null!;
+    private readonly AppCatalog _apps = new();
     private HotkeyManager? _hotkey;
     private TrayIcon? _tray;
     private OrbitWindow? _orbit;
@@ -61,7 +62,10 @@ public partial class App : Application
             applySettings: ApplySettings,
             canEdit: () => _settingsWindow == null, // 設定画面と同時に編集すると上書きし合うため
             openSettings: OpenSettings,
-            history: _history);
+            history: _history,
+            apps: _apps);
+        // スタートメニューのアプリの一覧は裏で読み込んでおく（検索ですぐ使えるように）
+        if (_settings.SearchStartMenuApps) _apps.Refresh();
         _tray = new TrayIcon(ShowMenu, OpenSettings, OpenSettingsFile, ReloadSettings, ExitApp);
         _hotkey = new HotkeyManager();
         _hotkey.Pressed += ToggleMenu;

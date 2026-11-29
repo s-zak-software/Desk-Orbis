@@ -26,6 +26,7 @@ public partial class SearchPanel : UserControl
     private Func<AppSettings>? _getSettings;
     private Func<LaunchItem, ImageSource?>? _getIcon;
     private Func<IReadOnlyList<RecentItem>>? _getRecent;
+    private Func<string, IReadOnlyList<LaunchItem>>? _searchApps;
     private Point? _lastMouse;
 
     /// <summary>項目の起動を求められた。</summary>
@@ -47,12 +48,40 @@ public partial class SearchPanel : UserControl
     }
 
     /// <param name="getRecent">検索欄が空のときに表示する最近使った項目（新しい順）。</param>
+    /// <param name="searchApps">スタートメニューのアプリ（登録していないもの）の検索。結果は登録項目の後に並べる。</param>
     public void Initialize(Func<AppSettings> getSettings, Func<LaunchItem, ImageSource?> getIcon,
-        Func<IReadOnlyList<RecentItem>> getRecent)
+        Func<IReadOnlyList<RecentItem>> getRecent, Func<string, IReadOnlyList<LaunchItem>> searchApps)
     {
         _getSettings = getSettings;
         _getIcon = getIcon;
         _getRecent = getRecent;
+        _searchApps = searchApps;
+    }
+
+    /// <summary>表示中の結果を作り直す（スタートメニューのアプリの一覧を読み込み終えたときなど）。待機中は何もしない。</summary>
+    public void RefreshResults()
+    {
+        if (_standby || !IsVisible) return;
+        var selected = (ResultList.SelectedItem as ListBoxItem)?.Tag is (LaunchItem item, FrameworkElement _) ? item.Id : null;
+        Refresh();
+        // 選んでいた行があれば選び直す（並びが変わっても選択が飛ばないように）
+        for (int i = 0; i < ResultList.Items.Count; i++)
+            if (ResultList.Items[i] is ListBoxItem { Tag: (LaunchItem it, FrameworkElement _) } && it.Id == selected) Select(i);
+    }
+
+    /// <summary>マウスの下にある結果の項目（右クリック用）。</summary>
+    public LaunchItem? ItemUnderMouse()
+    {
+        for (var d = Mouse.DirectlyOver as DependencyObject; d != null; d = VisualTreeHelper.GetParent(d))
+        {
+            if (d is ListBoxItem { Tag: (LaunchItem item, FrameworkElement _) } row)
+            {
+                row.IsSelected = true;
+                return item;
+            }
+            if (d == this) break;
+        }
+        return null;
     }
 
     /// <summary>検索を始める。最初に打たれた文字を引き継ぐ。</summary>
@@ -148,10 +177,19 @@ public partial class SearchPanel : UserControl
         }
 
         var results = ItemSearch.Search(_getSettings(), query);
-        StatusText.Text = results.Count == 0 ? "見つかりません" : $"{results.Count} 件";
-        foreach (var r in results) ResultList.Items.Add(CreateRow(r.Item, $"{r.Location}  ·  {r.Item.Target}"));
+        // 登録した項目の後に、スタートメニューのアプリ（登録していないもの）を並べる
+        var apps = _searchApps?.Invoke(query) ?? Array.Empty<LaunchItem>();
+        StatusText.Text = results.Count + apps.Count == 0 ? "見つかりません"
+            : apps.Count == 0 ? $"{results.Count} 件"
+            : $"{results.Count + apps.Count} 件（スタートメニューのアプリ {apps.Count} 件を含む）　右クリックでリングに登録";
+        foreach (var r in results) ResultList.Items.Add(CreateRow(r.Item, $"{r.Location}  ·  {TargetText(r.Item)}"));
+        foreach (var app in apps) ResultList.Items.Add(CreateRow(app, "スタートメニューのアプリ"));
         if (ResultList.Items.Count > 0) Select(0);
     }
+
+    /// <summary>行の補足に出す対象。スタートメニューのアプリは内部名（shell:AppsFolder\…）の代わりに分かる言葉で。</summary>
+    private static string TargetText(LaunchItem item) =>
+        item.Target.StartsWith(CatalogApp.TargetPrefix, StringComparison.OrdinalIgnoreCase) ? "スタートメニューのアプリ" : item.Target;
 
     /// <summary>「たった今」「5分前」「3時間前」「昨日」「11/20」。</summary>
     private static string RelativeTime(DateTime at)
