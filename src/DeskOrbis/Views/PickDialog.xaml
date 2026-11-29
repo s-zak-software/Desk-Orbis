@@ -9,9 +9,9 @@
         WindowStartupLocation="CenterOwner"
         ShowInTaskbar="False"
         ThemeMode="Dark"
-        Background="{x:Static v:Palette.DialogBackground}"
+        Background="{Binding Source={x:Static v:Palette.DialogBackground}}"
         FontFamily="Yu Gothic UI, Segoe UI">
-    <Border Background="{x:Static v:Palette.DialogBackground}" Padding="20">
+    <Border Background="{Binding Source={x:Static v:Palette.DialogBackground}}" Padding="20">
         <DockPanel>
             <TextBlock DockPanel.Dock="Top" x:Name="PromptText" TextWrapping="Wrap" Margin="0,0,0,10" />
             <TextBox DockPanel.Dock="Top" x:Name="FilterBox" Margin="0,0,0,10" TextChanged="FilterBox_TextChanged"

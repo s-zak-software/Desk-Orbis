@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Drawing = System.Drawing;
 using Forms = System.Windows.Forms;
+using DeskOrbis.Localization;
 
 namespace DeskOrbis.Services;
 
@@ -28,25 +29,25 @@ public sealed class TrayIcon : IDisposable
     {
         var menu = new Forms.ContextMenuStrip();
         // 新しいバージョンがあるときだけ、いちばん上に出す
-        _updateItem = new Forms.ToolStripMenuItem("新しいバージョン") { Visible = false };
+        _updateItem = new Forms.ToolStripMenuItem(L.T("新しいバージョン")) { Visible = false };
         _updateItem.Font = new Drawing.Font(_updateItem.Font, Drawing.FontStyle.Bold);
         _updateItem.Click += (_, _) => _openUpdate?.Invoke();
         _updateSeparator = new Forms.ToolStripSeparator { Visible = false };
         menu.Items.Add(_updateItem);
         menu.Items.Add(_updateSeparator);
-        menu.Items.Add("メニューを表示", null, (_, _) => show());
-        menu.Items.Add("設定...", null, (_, _) => openSettings());
-        menu.Items.Add("使い方...", null, (_, _) => showGuide());
+        menu.Items.Add(L.T("メニューを表示"), null, (_, _) => show());
+        menu.Items.Add(L.T("設定..."), null, (_, _) => openSettings());
+        menu.Items.Add(L.T("使い方..."), null, (_, _) => showGuide());
         menu.Items.Add(new Forms.ToolStripSeparator());
 
         // 項目セット（開くたびに一覧を作り直す）
-        var sets = new Forms.ToolStripMenuItem("項目セット");
-        sets.DropDownItems.Add("（読み込み中）"); // 中身が無いと ▶ が出ないため
+        var sets = new Forms.ToolStripMenuItem(L.T("項目セット"));
+        sets.DropDownItems.Add(L.T("（読み込み中）")); // 中身が無いと ▶ が出ないため
         menu.Items.Add(sets);
         menu.Items.Add(new Forms.ToolStripSeparator());
 
         // 状態はタスクマネージャーからも変わるため、開くたびにレジストリから読み直す
-        var autoStart = new Forms.ToolStripMenuItem("Windows 起動時に自動起動");
+        var autoStart = new Forms.ToolStripMenuItem(L.T("Windows 起動時に自動起動"));
         autoStart.Click += (_, _) =>
         {
             var error = AutoStart.SetEnabled(AutoStart.GetState() != AutoStartState.Enabled);
@@ -59,17 +60,17 @@ public sealed class TrayIcon : IDisposable
             var state = AutoStart.GetState();
             autoStart.Checked = state == AutoStartState.Enabled;
             autoStart.ToolTipText = state == AutoStartState.DisabledByUser
-                ? "タスクマネージャーで無効にされています。クリックで有効に戻します。"
+                ? L.T("タスクマネージャーで無効にされています。クリックで有効に戻します。")
                 : null;
         };
         menu.Items.Add(new Forms.ToolStripSeparator());
 
-        var advanced = new Forms.ToolStripMenuItem("詳細");
-        advanced.DropDownItems.Add("設定ファイルを開く", null, (_, _) => openSettingsFile());
-        advanced.DropDownItems.Add("設定ファイルを再読み込み", null, (_, _) => reload());
+        var advanced = new Forms.ToolStripMenuItem(L.T("詳細"));
+        advanced.DropDownItems.Add(L.T("設定ファイルを開く"), null, (_, _) => openSettingsFile());
+        advanced.DropDownItems.Add(L.T("設定ファイルを再読み込み"), null, (_, _) => reload());
         menu.Items.Add(advanced);
         menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Items.Add("終了", null, (_, _) => exit());
+        menu.Items.Add(L.T("終了"), null, (_, _) => exit());
 
         _icon = new Forms.NotifyIcon
         {
@@ -95,7 +96,7 @@ public sealed class TrayIcon : IDisposable
     {
         parent.DropDownItems.Clear();
         var (names, active) = actions.List();
-        parent.Text = names.Count > 1 ? $"項目セット（{names[active]}）" : "項目セット";
+        parent.Text = names.Count > 1 ? L.F("項目セット（{0}）", names[active]) : L.T("項目セット");
         for (int i = 0; i < names.Count; i++)
         {
             int index = i;
@@ -104,11 +105,11 @@ public sealed class TrayIcon : IDisposable
             parent.DropDownItems.Add(item);
         }
         parent.DropDownItems.Add(new Forms.ToolStripSeparator());
-        parent.DropDownItems.Add("新しいセットを作る...", null, (_, _) => actions.Create());
-        parent.DropDownItems.Add($"「{names[active]}」の名前を変更...".Replace("&", "&&"), null, (_, _) => actions.Rename());
-        var delete = new Forms.ToolStripMenuItem($"「{names[active]}」を削除...".Replace("&", "&&")) { Enabled = names.Count > 1 };
+        parent.DropDownItems.Add(L.T("新しいセットを作る..."), null, (_, _) => actions.Create());
+        parent.DropDownItems.Add(L.F("「{0}」の名前を変更...", names[active]).Replace("&", "&&"), null, (_, _) => actions.Rename());
+        var delete = new Forms.ToolStripMenuItem(L.F("「{0}」を削除...", names[active]).Replace("&", "&&")) { Enabled = names.Count > 1 };
         delete.Click += (_, _) => actions.Delete();
-        if (names.Count <= 1) delete.ToolTipText = "項目セットが1つだけのときは削除できません。";
+        if (names.Count <= 1) delete.ToolTipText = L.T("項目セットが1つだけのときは削除できません。");
         parent.DropDownItems.Add(delete);
     }
 
@@ -138,7 +139,7 @@ public sealed class TrayIcon : IDisposable
     {
         _openUpdate = open;
         bool show = version != null && open != null;
-        _updateItem.Text = show ? $"新しいバージョン {version} をダウンロード..." : "新しいバージョン";
+        _updateItem.Text = show ? L.F("新しいバージョン {0} をダウンロード...", version) : L.T("新しいバージョン");
         _updateItem.Visible = show;
         _updateSeparator.Visible = show;
     }

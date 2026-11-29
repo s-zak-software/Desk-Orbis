@@ -1,5 +1,6 @@
 using System;
 using Microsoft.Win32;
+using DeskOrbis.Localization;
 
 namespace DeskOrbis.Services;
 
@@ -61,7 +62,7 @@ public static class AutoStart
         }
         catch (Exception ex)
         {
-            return $"自動起動の設定を変更できませんでした: {ex.Message}";
+            return L.F("自動起動の設定を変更できませんでした: {0}", ex.Message);
         }
     }
 

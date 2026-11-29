@@ -9,9 +9,9 @@
         MinHeight="500"
         WindowStartupLocation="CenterScreen"
         ThemeMode="Dark"
-        Background="{x:Static v:Palette.DialogBackground}"
+        Background="{Binding Source={x:Static v:Palette.DialogBackground}}"
         FontFamily="Yu Gothic UI, Segoe UI">
-    <Border Background="{x:Static v:Palette.DialogBackground}" Padding="16">
+    <Border Background="{Binding Source={x:Static v:Palette.DialogBackground}}" Padding="16">
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="*" />
@@ -21,7 +21,7 @@
         <TabControl x:Name="Tabs" SelectionChanged="Tabs_SelectionChanged">
 
             <!-- ===================== 項目 ===================== -->
-            <TabItem Header="項目">
+            <TabItem x:Name="ItemsTab" Header="項目">
                 <Grid Margin="0,14,0,0">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="210" />
@@ -48,7 +48,11 @@
                         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                             <Button x:Name="UpButton" DockPanel.Dock="Left" Click="Up_Click" Padding="10,4"
                                     ToolTip="1つ外側のまとまりへ（Backspace）">
-                                <TextBlock Text="&#xE72B;  上へ" FontFamily="Segoe Fluent Icons, Yu Gothic UI" />
+                                <!-- アイコンと文字は分ける（アイコン用のフォントに文字を任せると □ になる） -->
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE72B;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" VerticalAlignment="Center" />
+                                    <TextBlock Text="上へ" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                </StackPanel>
                             </Button>
                             <TextBlock x:Name="PathText" VerticalAlignment="Center" Margin="12,0,0,0" FontWeight="SemiBold"
                                        TextTrimming="CharacterEllipsis" />
@@ -74,7 +78,7 @@
             </TabItem>
 
             <!-- ===================== カテゴリ ===================== -->
-            <TabItem Header="カテゴリ">
+            <TabItem x:Name="CategoriesTab" Header="カテゴリ">
                 <DockPanel Margin="0,14,0,0">
                     <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Opacity="0.7" Margin="2,0,0,12"
                                Text="第1リングの8方向に置くカテゴリです。名前を空にするとその方向は空きになります。キーボード操作では上・右・下・左が使いやすいため、よく使うカテゴリはこの4方向がおすすめです。" />
@@ -85,10 +89,16 @@
             </TabItem>
 
             <!-- ===================== 全般 ===================== -->
-            <TabItem Header="全般">
+            <TabItem x:Name="GeneralTab" Header="全般">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="2,14,0,0" MaxWidth="620" HorizontalAlignment="Left">
-                        <TextBlock Text="ホットキー" FontWeight="SemiBold" FontSize="15" />
+                        <TextBlock Text="言語 / Language" FontWeight="SemiBold" FontSize="15" />
+                        <ComboBox x:Name="LanguageBox" Width="260" HorizontalAlignment="Left" Margin="0,8,0,0"
+                                  SelectionChanged="LanguageBox_SelectionChanged" />
+                        <TextBlock TextWrapping="Wrap" Opacity="0.7" Margin="0,4,0,0"
+                                   Text="変えると、Desk-Orbis を再起動して切り替えます。「自動」は、インストールで選んだ言語（なければ Windows の表示言語）を使います。" />
+
+                        <TextBlock Text="ホットキー" FontWeight="SemiBold" FontSize="15" Margin="0,28,0,0" />
                         <TextBlock Text="入力欄をクリックして、使いたいキーの組み合わせを押してください。入力中は現在のホットキーを一時停止します。"
                                    Opacity="0.7" TextWrapping="Wrap" Margin="0,4,0,8" />
                         <TextBox x:Name="HotkeyBox" IsReadOnly="True" Width="260" HorizontalAlignment="Left"
@@ -168,39 +178,39 @@
             </TabItem>
 
             <!-- ===================== 見た目 ===================== -->
-            <TabItem Header="見た目">
+            <TabItem x:Name="AppearanceTab" Header="見た目">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="2,14,0,0" MaxWidth="620" HorizontalAlignment="Left">
                                                 <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="配色" VerticalAlignment="Center" Width="130" />
+                            <TextBlock Text="配色" VerticalAlignment="Center" MinWidth="130" Margin="0,0,12,0" />
                             <ComboBox x:Name="ThemeBox" Width="260" SelectionChanged="ThemeBox_SelectionChanged" />
                         </StackPanel>
                         <TextBlock TextWrapping="Wrap" Opacity="0.7" Margin="0,4,0,0"
                                    Text="メニューと、設定画面などの画面に使います。「Windows の設定に合わせる」は、Windows の「アプリ モード」（ライト／ダーク）に合わせて、メニューを開くたびに切り替えます。" />
                         <StackPanel Orientation="Horizontal" Margin="0,14,0,6">
-                            <TextBlock Text="円（背景）の色" VerticalAlignment="Center" Width="130" />
+                            <TextBlock Text="円（背景）の色" VerticalAlignment="Center" MinWidth="130" Margin="0,0,12,0" />
                             <RadioButton x:Name="DiscDarkRadio" Content="ダーク用" GroupName="DiscVariant" MinWidth="0"
                                          Checked="DiscVariant_Checked" />
                             <RadioButton x:Name="DiscLightRadio" Content="ライト用" GroupName="DiscVariant" Margin="14,0,0,0" MinWidth="0"
                                          Checked="DiscVariant_Checked" />
                         </StackPanel>
-                        <WrapPanel x:Name="DiscColorPresets" Margin="130,0,0,0" />
+                        <WrapPanel x:Name="DiscColorPresets" Margin="142,0,0,0" />
                         <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                            <TextBlock Text="カスタム" VerticalAlignment="Center" Width="130" Opacity="0.8" />
+                            <TextBlock Text="カスタム" VerticalAlignment="Center" MinWidth="130" Margin="0,0,12,0" Opacity="0.8" />
                             <TextBox x:Name="DiscColorBox" Width="110" TextChanged="DiscColorBox_TextChanged" />
                             <Border x:Name="DiscColorPreview" Width="28" Height="28" CornerRadius="14" Margin="10,0,0,0"
-                                    BorderBrush="{x:Static v:Palette.DialogOutline}" BorderThickness="1" />
-                            <TextBlock x:Name="DiscColorError" Foreground="{x:Static v:Palette.DialogError}" VerticalAlignment="Center" Margin="10,0,0,0" />
+                                    BorderBrush="{Binding Source={x:Static v:Palette.DialogOutline}}" BorderThickness="1" />
+                            <TextBlock x:Name="DiscColorError" Foreground="{Binding Source={x:Static v:Palette.DialogError}}" VerticalAlignment="Center" Margin="10,0,0,0" />
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                            <TextBlock Text="背景の濃さ" VerticalAlignment="Center" Width="130" />
+                            <TextBlock Text="背景の濃さ" VerticalAlignment="Center" MinWidth="130" Margin="0,0,12,0" />
                             <Slider x:Name="DiscOpacitySlider" Minimum="50" Maximum="100" TickFrequency="5"
                                     IsSnapToTickEnabled="True" Width="240" Margin="0,0,14,0" VerticalAlignment="Center"
                                     ValueChanged="DiscOpacitySlider_ValueChanged" />
                             <TextBlock x:Name="DiscOpacityText" VerticalAlignment="Center" MinWidth="50" />
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                            <TextBlock Text="メニューの大きさ" VerticalAlignment="Center" Width="130" />
+                            <TextBlock Text="メニューの大きさ" VerticalAlignment="Center" MinWidth="130" Margin="0,0,12,0" />
                             <Slider x:Name="MenuScaleSlider" Minimum="80" Maximum="130" TickFrequency="10"
                                     IsSnapToTickEnabled="True" Width="240" Margin="0,0,14,0" VerticalAlignment="Center"
                                     ValueChanged="MenuScaleSlider_ValueChanged" />
@@ -210,7 +220,7 @@
                         <TextBlock TextWrapping="Wrap" Opacity="0.7" Margin="28,4,0,0"
                                    Text="星がまたたくアニメーションで、少しだけ PC に負荷がかかります（メニューを開いている間だけ動きます）。「アニメーションを有効にする」がオフのときは、星は止まった表示になります。" />
                         <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
-                            <TextBlock Text="起動するときの演出" VerticalAlignment="Center" Width="130" />
+                            <TextBlock Text="起動するときの演出" VerticalAlignment="Center" MinWidth="130" Margin="0,0,12,0" />
                             <ComboBox x:Name="LaunchEffectBox" Width="260" SelectionChanged="LaunchEffectBox_SelectionChanged" />
                         </StackPanel>
                         <TextBlock TextWrapping="Wrap" Opacity="0.7" Margin="0,4,0,0"
@@ -220,18 +230,18 @@
             </TabItem>
 
             <!-- ===================== サウンド ===================== -->
-            <TabItem Header="サウンド">
+            <TabItem x:Name="SoundTab" Header="サウンド">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="2,14,0,0" MaxWidth="620" HorizontalAlignment="Left">
                         <TextBlock Text="操作音" FontWeight="SemiBold" FontSize="15" />
                         <TextBlock Text="メニューを開くとき・リングを回すとき・項目を起動するときに、短い音を鳴らします。"
                                    Opacity="0.7" TextWrapping="Wrap" Margin="0,4,0,0" />
                         <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                            <TextBlock Text="音の種類" VerticalAlignment="Center" Width="84" />
+                            <TextBlock Text="音の種類" VerticalAlignment="Center" MinWidth="84" Margin="0,0,12,0" />
                             <ComboBox x:Name="SoundThemeBox" Width="240" SelectionChanged="SoundThemeBox_SelectionChanged" />
                         </StackPanel>
                         <StackPanel x:Name="SoundScenesPanel" Orientation="Horizontal" Margin="0,14,0,0">
-                            <TextBlock Text="鳴らす場面" VerticalAlignment="Center" Width="84" />
+                            <TextBlock Text="鳴らす場面" VerticalAlignment="Center" MinWidth="84" Margin="0,0,12,0" />
                             <CheckBox x:Name="SoundOnOpenCheck" Content="開くとき" MinWidth="0" />
                             <Button Content="&#xE768;" ToolTip="開くときの音を聞く" Click="PlayOpenSound_Click"
                                     FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Padding="8,4" Margin="4,0,22,0" />
@@ -243,7 +253,7 @@
                                     FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Padding="8,4" Margin="4,0,0,0" />
                         </StackPanel>
                         <StackPanel x:Name="SoundVolumePanel" Orientation="Horizontal" Margin="0,14,0,0">
-                            <TextBlock Text="音量" VerticalAlignment="Center" Width="84" />
+                            <TextBlock Text="音量" VerticalAlignment="Center" MinWidth="84" Margin="0,0,12,0" />
                             <Slider x:Name="SoundVolumeSlider" Minimum="10" Maximum="100" TickFrequency="10"
                                     IsSnapToTickEnabled="True" Width="240" Margin="0,0,14,0" VerticalAlignment="Center"
                                     ValueChanged="SoundVolumeSlider_ValueChanged" />

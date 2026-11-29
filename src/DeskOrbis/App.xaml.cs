@@ -8,6 +8,7 @@ using System.Windows.Threading;
 using DeskOrbis.Models;
 using DeskOrbis.Services;
 using DeskOrbis.Views;
+using DeskOrbis.Localization;
 
 namespace DeskOrbis;
 
@@ -29,8 +30,22 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        // 言語はいちばん最初に決める（以降に作る文言・画面はすべてこの言語）
+        L.Init(SettingsStore.PeekLanguage());
 
         _singleInstance = new Mutex(true, @"Local\DeskOrbis.SingleInstance", out var createdNew);
+        // 言語の切り替えで再起動したとき: 前のアプリが終わるのを待ってから引き継ぐ
+        if (!createdNew && Array.Exists(e.Args, a => a.Equals(RestartArgument, StringComparison.OrdinalIgnoreCase)))
+        {
+            try
+            {
+                createdNew = _singleInstance.WaitOne(TimeSpan.FromSeconds(15));
+            }
+            catch (AbandonedMutexException)
+            {
+                createdNew = true; // 前のアプリが手放さずに終わった（引き継げている）
+            }
+        }
         if (!createdNew)
         {
             // 常駐中にもう一度起動された（スタートメニュー・タスクバー・ショートカットのクリックなど）:
@@ -47,7 +62,7 @@ public partial class App : Application
         catch (Exception ex)
         {
             LogError(ex);
-            MessageBox.Show($"Desk-Orbis を起動できませんでした。\n{ex.Message}", "Desk-Orbis", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(L.F("Desk-Orbis を起動できませんでした。\n{0}", ex.Message), "Desk-Orbis", MessageBoxButton.OK, MessageBoxImage.Error);
             _tray?.Dispose();
             Shutdown();
         }
@@ -180,20 +195,20 @@ public partial class App : Application
     {
         if (!HotkeyGesture.TryParse(_settings.Hotkey, out var gesture))
         {
-            _tray!.SetToolTip("Desk-Orbis（ホットキー無効）");
-            return ($"ホットキー \"{_settings.Hotkey}\" を解釈できません。設定ファイルを確認してください。", true);
+            _tray!.SetToolTip(L.T("Desk-Orbis（ホットキー無効）"));
+            return (L.F("ホットキー \"{0}\" を解釈できません。設定ファイルを確認してください。", _settings.Hotkey), true);
         }
 
         if (!_hotkey!.Register(gesture))
         {
-            _tray!.SetToolTip("Desk-Orbis（ホットキー無効）");
-            return ($"ホットキー {gesture.Text} は他のアプリが使用中のため登録できません。設定ファイルで変更してください。", true);
+            _tray!.SetToolTip(L.T("Desk-Orbis（ホットキー無効）"));
+            return (L.F("ホットキー {0} は他のアプリが使用中のため登録できません。設定ファイルで変更してください。", gesture.Text), true);
         }
 
         _tray!.SetToolTip(_settings.OtherItemSets.Count > 0
-            ? $"Desk-Orbis（{gesture.Text}・{_settings.ActiveItemSet}）"
-            : $"Desk-Orbis（{gesture.Text}）");
-        return ($"{gesture.Text} でメニューを表示します。", false);
+            ? L.F("Desk-Orbis（{0}・{1}）", gesture.Text, _settings.ActiveItemSet)
+            : L.F("Desk-Orbis（{0}）", gesture.Text));
+        return (L.F("{0} でメニューを表示します。", gesture.Text), false);
     }
 
     private void ToggleMenu()
@@ -222,7 +237,7 @@ public partial class App : Application
         // メニューで編集中に設定画面も開くと、後から保存した方が先の編集を上書きしてしまうため開かない
         if (_orbit?.IsBusy == true)
         {
-            _tray?.ShowBalloon("メニューで編集中です。編集を終えてから設定画面を開いてください。", warning: true);
+            _tray?.ShowBalloon(L.T("メニューで編集中です。編集を終えてから設定画面を開いてください。"), warning: true);
             return;
         }
 
@@ -255,15 +270,15 @@ public partial class App : Application
         var error = ApplySettings(next);
         if (error != null && next.Hotkey != current)
         {
-            note = $"読み込んだホットキー {next.Hotkey} は使えないため、今のホットキー {current} のままにしました。";
+            note = L.F("読み込んだホットキー {0} は使えないため、今のホットキー {1} のままにしました。", next.Hotkey, current);
             next.Hotkey = current;
             error = ApplySettings(next);
         }
         if (error != null) return (false, error);
 
-        var message = "設定を読み込みました。";
+        var message = L.T("設定を読み込みました。");
         if (note != null) message += "\n" + note;
-        if (backup != null) message += $"\n\n置き換える前の設定のバックアップ:\n{backup}";
+        if (backup != null) message += L.F("\n\n置き換える前の設定のバックアップ:\n{0}", backup);
         return (true, message);
     }
 
@@ -271,19 +286,42 @@ public partial class App : Application
     /// 設定の保存。ホットキーを変えた場合は、新しいホットキーを登録できたときだけ保存する。
     /// 変えていない場合は（他のアプリに使われていて今も無効でも）そのまま保存する。項目の編集などができなくならないように。
     /// </summary>
+    private const string RestartArgument = "--restart";
+
+    /// <summary>言語を変えたら、確認してから再起動する（文言は起動時に決めるため）。</summary>
+    private void OfferRestartForLanguage()
+    {
+        var question = L.T("言語の変更は、Desk-Orbis を再起動すると反映されます。今すぐ再起動しますか？");
+        // 新しい言語の文言は再起動するまで読めないので、英語も添える
+        if (L.Current != L.English) question += "\n\nDesk-Orbis needs to restart to change the language. Restart now?";
+        if (MessageBox.Show(question, "Desk-Orbis", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.Yes,
+                MessageBoxOptions.DefaultDesktopOnly) != MessageBoxResult.Yes) return;
+        try
+        {
+            Process.Start(new ProcessStartInfo(Environment.ProcessPath!) { ArgumentList = { RestartArgument, "--settings" }, UseShellExecute = false })?.Dispose();
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            _tray?.ShowBalloon(L.F("再起動できませんでした: {0}", ex.Message), warning: true);
+            return;
+        }
+        ExitApp();
+    }
+
     private string? ApplySettings(AppSettings next)
     {
+        bool languageChanged = L.Resolve(next.Language) != L.Current;
         bool hotkeyChanged = !string.Equals(next.Hotkey, _settings.Hotkey, StringComparison.OrdinalIgnoreCase);
         if (!HotkeyGesture.TryParse(next.Hotkey, out var gesture))
         {
-            if (hotkeyChanged) return "ホットキーの形式が正しくありません。";
+            if (hotkeyChanged) return L.T("ホットキーの形式が正しくありません。");
         }
         else if (!_hotkey!.Register(gesture))
         {
             if (hotkeyChanged)
             {
                 RegisterHotkey(); // 元のホットキーに戻す
-                return $"ホットキー {gesture.Text} は他のアプリが使用中のため登録できません。別のキーを指定してください。";
+                return L.F("ホットキー {0} は他のアプリが使用中のため登録できません。別のキーを指定してください。", gesture.Text);
             }
         }
 
@@ -294,7 +332,7 @@ public partial class App : Application
         catch (Exception ex)
         {
             RegisterHotkey();
-            return $"設定を保存できませんでした: {ex.Message}";
+            return L.F("設定を保存できませんでした: {0}", ex.Message);
         }
 
         _settings = next;
@@ -302,6 +340,7 @@ public partial class App : Application
         Palette.Apply(next);
         UiSounds.Prepare(next);
         RegisterHotkey();
+        if (languageChanged) Dispatcher.BeginInvoke(OfferRestartForLanguage);
         return null;
     }
 
@@ -313,7 +352,7 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
-            _tray?.ShowBalloon($"設定ファイルを開けませんでした: {ex.Message}", warning: true);
+            _tray?.ShowBalloon(L.F("設定ファイルを開けませんでした: {0}", ex.Message), warning: true);
         }
     }
 
@@ -355,7 +394,7 @@ public partial class App : Application
             _tray.SetUpdate(result.LatestVersion, () => OpenUpdatePage(result.PageUrl));
             if (!manual && _updates.MarkNotified(result.LatestVersion!))
                 _tray.ShowBalloon(
-                    $"新しいバージョン {result.LatestVersion} が公開されています（今は {UpdateChecker.CurrentText}）。\nここをクリックするとダウンロードページを開きます。",
+                    L.F("新しいバージョン {0} が公開されています（今は {1}）。\nここをクリックするとダウンロードページを開きます。", result.LatestVersion, UpdateChecker.CurrentText),
                     onClick: () => OpenUpdatePage(result.PageUrl));
         }
         else if (result.Status is UpdateStatus.UpToDate or UpdateStatus.NoRelease)
@@ -372,7 +411,7 @@ public partial class App : Application
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
-            _tray?.ShowBalloon($"ダウンロードページを開けませんでした: {ex.Message}", warning: true);
+            _tray?.ShowBalloon(L.F("ダウンロードページを開けませんでした: {0}", ex.Message), warning: true);
         }
     }
 
@@ -386,13 +425,13 @@ public partial class App : Application
         if (_exiting) return false;
         if (_settingsWindow != null)
         {
-            _tray?.ShowBalloon("設定画面を閉じてから、項目セットを変えてください（設定画面の編集内容と上書きし合わないように）。", warning: true);
+            _tray?.ShowBalloon(L.T("設定画面を閉じてから、項目セットを変えてください（設定画面の編集内容と上書きし合わないように）。"), warning: true);
             _settingsWindow.Activate();
             return false;
         }
         if (_orbit?.IsBusy == true)
         {
-            _tray?.ShowBalloon("メニューで編集中です。編集を終えてから、項目セットを変えてください。", warning: true);
+            _tray?.ShowBalloon(L.T("メニューで編集中です。編集を終えてから、項目セットを変えてください。"), warning: true);
             return false;
         }
         _orbit?.CloseMenu();
@@ -409,19 +448,19 @@ public partial class App : Application
     {
         if (!CanChangeItemSet()) return;
         var next = ItemSets.SwitchTo(_settings, index);
-        ApplyItemSet(next, $"項目セット「{next.ActiveItemSet}」に切り替えました。");
+        ApplyItemSet(next, L.F("項目セット「{0}」に切り替えました。", next.ActiveItemSet));
     }
 
     private void CreateItemSet()
     {
         if (!CanChangeItemSet()) return;
         var (names, _) = ItemSets.List(_settings);
-        string suggestion = "セット";
-        for (int n = names.Count + 1; names.Contains(suggestion); n++) suggestion = $"セット{n}";
+        string suggestion = L.T("セット");
+        for (int n = names.Count + 1; names.Contains(suggestion); n++) suggestion = L.F("セット{0}", n);
         var dialog = new ItemSetDialog(create: true, _settings.ActiveItemSet, suggestion, name => ItemSets.ValidateName(_settings, name));
         if (dialog.ShowDialog() != true || !CanChangeItemSet()) return;
         var next = ItemSets.Create(_settings, dialog.SetName, dialog.NewContent);
-        ApplyItemSet(next, $"項目セット「{next.ActiveItemSet}」を作って切り替えました。項目はメニューの右クリックや設定画面から追加できます。");
+        ApplyItemSet(next, L.F("項目セット「{0}」を作って切り替えました。項目はメニューの右クリックや設定画面から追加できます。", next.ActiveItemSet));
     }
 
     private void RenameItemSet()
@@ -431,7 +470,7 @@ public partial class App : Application
         var dialog = new ItemSetDialog(create: false, current, current, name => ItemSets.ValidateName(_settings, name, exceptCurrent: current));
         if (dialog.ShowDialog() != true || dialog.SetName == current || !CanChangeItemSet()) return;
         var next = ItemSets.RenameActive(_settings, dialog.SetName);
-        ApplyItemSet(next, $"項目セットの名前を「{next.ActiveItemSet}」に変えました。");
+        ApplyItemSet(next, L.F("項目セットの名前を「{0}」に変えました。", next.ActiveItemSet));
     }
 
     private void DeleteItemSet()
@@ -440,25 +479,25 @@ public partial class App : Application
         var name = _settings.ActiveItemSet;
         int items = _settings.Items.Count(i => i.Type is not (ItemType.Group or ItemType.Link));
         var answer = MessageBox.Show(
-            $"項目セット「{name}」を削除しますか？\nこのセットのカテゴリ {_settings.Categories.Count} 個・項目 {items} 個も削除されます（ほかのセットは残ります）。\n\n削除する前の設定は自動でバックアップします。",
-            "項目セットの削除", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No, MessageBoxOptions.DefaultDesktopOnly);
+            L.F("項目セット「{0}」を削除しますか？\nこのセットのカテゴリ {1} 個・項目 {2} 個も削除されます（ほかのセットは残ります）。\n\n削除する前の設定は自動でバックアップします。", name, _settings.Categories.Count, items),
+            L.T("項目セットの削除"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No, MessageBoxOptions.DefaultDesktopOnly);
         if (answer != MessageBoxResult.Yes || !CanChangeItemSet()) return;
         _store.BackupCurrent("delete-set");
         var next = ItemSets.DeleteActive(_settings);
-        ApplyItemSet(next, $"項目セット「{name}」を削除し、「{next.ActiveItemSet}」に切り替えました。");
+        ApplyItemSet(next, L.F("項目セット「{0}」を削除し、「{1}」に切り替えました。", name, next.ActiveItemSet));
     }
 
     private void ReloadSettings()
     {
         if (_settingsWindow != null)
         {
-            _tray?.ShowBalloon("設定画面を閉じてから再読み込みしてください。", warning: true);
+            _tray?.ShowBalloon(L.T("設定画面を閉じてから再読み込みしてください。"), warning: true);
             return;
         }
         // 読めない（書き間違いなど）ときは今の設定のまま動かし、ファイルにも触れない（直してもう一度読み込める）
         if (!_store.TryReadCurrent(out var settings, out var error))
         {
-            _tray?.ShowBalloon($"設定ファイルを読み込めなかったため、今の設定のまま動作しています。ファイルを直してから、もう一度再読み込みしてください。\n({error})", warning: true);
+            _tray?.ShowBalloon(L.F("設定ファイルを読み込めなかったため、今の設定のまま動作しています。ファイルを直してから、もう一度再読み込みしてください。\n({0})", error), warning: true);
             return;
         }
         _settings = settings!;
@@ -468,7 +507,7 @@ public partial class App : Application
         _orbit?.CloseMenu();
         var hotkeyMessage = RegisterHotkey();
         if (_store.SaveBlockedReason != null) _tray?.ShowBalloon(_store.SaveBlockedReason, warning: true);
-        else _tray?.ShowBalloon("設定を再読み込みしました。" + (hotkeyMessage.warning ? "\n" + hotkeyMessage.text : ""), hotkeyMessage.warning);
+        else _tray?.ShowBalloon(L.T("設定を再読み込みしました。") + (hotkeyMessage.warning ? "\n" + hotkeyMessage.text : ""), hotkeyMessage.warning);
     }
 
     private void ExitApp()
@@ -526,6 +565,6 @@ public partial class App : Application
         {
             // ログ失敗は無視
         }
-        _tray?.ShowBalloon($"エラーが発生しました: {e.Exception.Message}", warning: true);
+        _tray?.ShowBalloon(L.F("エラーが発生しました: {0}", e.Exception.Message), warning: true);
     }
 }

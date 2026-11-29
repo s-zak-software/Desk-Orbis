@@ -6,6 +6,7 @@ using System.Reflection;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using DeskOrbis.Localization;
 
 namespace DeskOrbis.Services;
 
@@ -131,13 +132,13 @@ public sealed class UpdateChecker
             using var response = await Http.GetAsync(ApiUrl, cancel);
             if (response.StatusCode == HttpStatusCode.NotFound) return new UpdateResult(UpdateStatus.NoRelease);
             if (!response.IsSuccessStatusCode)
-                return new UpdateResult(UpdateStatus.Failed, Error: $"サーバーの応答 {(int)response.StatusCode}");
+                return new UpdateResult(UpdateStatus.Failed, Error: L.F("サーバーの応答 {0}", (int)response.StatusCode));
 
             using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancel));
             var root = doc.RootElement;
             var tag = root.TryGetProperty("tag_name", out var t) ? t.GetString() : null;
             if (tag == null || !TryParseVersion(tag, out var latest))
-                return new UpdateResult(UpdateStatus.Failed, Error: $"バージョンの番号を読み取れませんでした（{tag}）");
+                return new UpdateResult(UpdateStatus.Failed, Error: L.F("バージョンの番号を読み取れませんでした（{0}）", tag));
 
             // ダウンロードページはこのリポジトリのものだけを開く（念のため）
             var page = root.TryGetProperty("html_url", out var h) ? h.GetString() : null;
@@ -150,7 +151,7 @@ public sealed class UpdateChecker
         }
         catch (OperationCanceledException) when (!cancel.IsCancellationRequested)
         {
-            return new UpdateResult(UpdateStatus.Failed, Error: "時間内に応答がありませんでした");
+            return new UpdateResult(UpdateStatus.Failed, Error: L.T("時間内に応答がありませんでした"));
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException or InvalidOperationException)
         {

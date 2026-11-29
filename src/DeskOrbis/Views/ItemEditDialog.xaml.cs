@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using DeskOrbis.Models;
 using Microsoft.Win32;
+using DeskOrbis.Localization;
 
 namespace DeskOrbis.Views;
 
@@ -23,9 +24,10 @@ public partial class ItemEditDialog : Window
     {
         InitializeComponent();
         Palette.ApplyTo(this);
+        L.Apply(this);
         _existing = existing;
         // Id が空の項目を渡したときは、入力済みの状態からの「追加」（スタートメニューのアプリの登録など）
-        Title = existing == null || existing.Id.Length == 0 ? "項目の追加" : "項目の編集";
+        Title = existing == null || existing.Id.Length == 0 ? L.T("項目の追加") : L.T("項目の編集");
 
         foreach (var type in new[] { ItemType.App, ItemType.File, ItemType.Folder, ItemType.Url, ItemType.Command, ItemType.Text })
             TypeBox.Items.Add(new ComboBoxItem { Content = ItemTypeText.Of(type), Tag = type });
@@ -82,12 +84,12 @@ public partial class ItemEditDialog : Window
         TargetBox.VerticalScrollBarVisibility = isText ? ScrollBarVisibility.Auto : ScrollBarVisibility.Hidden;
         TargetLabel.Text = type switch
         {
-            ItemType.Text => "文章",
-            ItemType.Command => "コマンド",
+            ItemType.Text => L.T("文章"),
+            ItemType.Command => L.T("コマンド"),
             ItemType.Url => "URL",
-            ItemType.Folder => "フォルダ",
-            ItemType.File => "ファイル",
-            _ => "アプリ",
+            ItemType.Folder => L.T("フォルダ"),
+            ItemType.File => L.T("ファイル"),
+            _ => L.T("アプリ"),
         };
     }
 
@@ -96,17 +98,17 @@ public partial class ItemEditDialog : Window
         string? path = null;
         if (SelectedType == ItemType.Folder)
         {
-            var dlg = new OpenFolderDialog { Title = "フォルダを選択" };
+            var dlg = new OpenFolderDialog { Title = L.T("フォルダを選択") };
             if (dlg.ShowDialog(this) == true) path = dlg.FolderName;
         }
         else
         {
             var dlg = new OpenFileDialog
             {
-                Title = SelectedType == ItemType.App ? "アプリを選択" : "ファイルを選択",
+                Title = SelectedType == ItemType.App ? L.T("アプリを選択") : L.T("ファイルを選択"),
                 Filter = SelectedType == ItemType.App
-                    ? "プログラム・ショートカット|*.exe;*.lnk;*.bat;*.cmd;*.msc;*.appref-ms|すべてのファイル|*.*"
-                    : "すべてのファイル|*.*",
+                    ? L.T("プログラム・ショートカット|*.exe;*.lnk;*.bat;*.cmd;*.msc;*.appref-ms|すべてのファイル|*.*")
+                    : L.T("すべてのファイル|*.*"),
                 DereferenceLinks = false, // .lnk はショートカットのまま登録する
             };
             if (dlg.ShowDialog(this) == true) path = dlg.FileName;
@@ -119,7 +121,7 @@ public partial class ItemEditDialog : Window
 
     private void BrowseWorkDir_Click(object sender, RoutedEventArgs e)
     {
-        var dlg = new OpenFolderDialog { Title = "作業フォルダを選択" };
+        var dlg = new OpenFolderDialog { Title = L.T("作業フォルダを選択") };
         if (dlg.ShowDialog(this) == true) WorkDirBox.Text = dlg.FolderName;
     }
 
@@ -138,15 +140,15 @@ public partial class ItemEditDialog : Window
         var target = type == ItemType.Text ? TargetBox.Text : TargetBox.Text.Trim().Trim('"');
 
         string? error = null;
-        if (target.Trim().Length == 0) error = $"{TargetLabel.Text}を入力してください。";
-        else if (name.Length == 0) error = "名前を入力してください。";
-        else if (CategoryBox.SelectedItem == null) error = "場所を選択してください。";
+        if (target.Trim().Length == 0) error = L.F("{0}を入力してください。", TargetLabel.Text);
+        else if (name.Length == 0) error = L.T("名前を入力してください。");
+        else if (CategoryBox.SelectedItem == null) error = L.T("場所を選択してください。");
         else if (type == ItemType.Url &&
                  (!Uri.TryCreate(target, UriKind.Absolute, out var uri) ||
                   (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)))
-            error = "URL は http:// または https:// で始まる形式で入力してください。";
+            error = L.T("URL は http:// または https:// で始まる形式で入力してください。");
         else if (!TryParseColor(ColorBox.Text, out _))
-            error = "色は #RRGGBB の形式で入力してください。";
+            error = L.T("色は #RRGGBB の形式で入力してください。");
 
         if (error != null)
         {

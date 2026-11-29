@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using DeskOrbis.Models;
 using DeskOrbis.Services;
+using DeskOrbis.Localization;
 
 namespace DeskOrbis.Views;
 
@@ -76,7 +77,7 @@ public partial class OrbitWindow
                 ? (_icons.TryGetCached(item, out var cached) ? cached : null)
                 : _icons.Get(item);
             shell.Child = WithRunningDot(icon != null ? IconImage(icon) : ItemGlyph(item.Type), _running.IsRunning(item), 4);
-            shell.ToolTip = $"{item.Name}（よく使う項目）\n{item.Target}";
+            shell.ToolTip = L.F("{0}（よく使う項目）\n{1}", item.Name, item.Target);
             shell.MouseEnter += (_, _) => ApplyShellState(shell, NodeState.Hover, NodeStroke, NodeState.Normal);
             shell.MouseLeave += (_, _) => ApplyShellState(shell, NodeState.Normal, NodeStroke, NodeState.Hover);
             var captured = item;

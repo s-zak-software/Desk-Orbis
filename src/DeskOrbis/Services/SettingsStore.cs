@@ -6,6 +6,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using DeskOrbis.Models;
+using DeskOrbis.Localization;
 
 namespace DeskOrbis.Services;
 
@@ -29,10 +30,10 @@ public sealed class SettingsStore
     /// </summary>
     public string? SaveBlockedReason { get; private set; }
 
-    private const string UnreadableBlock =
-        "設定ファイルを読み取れなかったため、設定を守るために保存を止めています。通知領域のアイコンから「設定を再読み込み」を選んでください。";
-    private const string NewerBlock =
-        "新しいバージョンの Desk-Orbis で保存された設定ファイルのため、保存を止めています（このバージョンで保存すると、新しい機能の設定が失われます）。アプリを更新してください。";
+    private static string UnreadableBlock =>
+        L.T("設定ファイルを読み取れなかったため、設定を守るために保存を止めています。通知領域のアイコンから「設定を再読み込み」を選んでください。");
+    private static string NewerBlock =>
+        L.T("新しいバージョンの Desk-Orbis で保存された設定ファイルのため、保存を止めています（このバージョンで保存すると、新しい機能の設定が失われます）。アプリを更新してください。");
     private string BackupPath => FilePath + ".bak";
 
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -44,6 +45,25 @@ public sealed class SettingsStore
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
     };
+
+    /// <summary>
+    /// 起動の最初に、設定ファイルから言語だけを読む（ほかの画面や文言を作る前に言語を決めるため）。
+    /// 読めなければ auto。
+    /// </summary>
+    public static string PeekLanguage()
+    {
+        try
+        {
+            var path = Path.Combine(DataDirectory, "settings.json");
+            if (!File.Exists(path)) return "auto";
+            using var doc = JsonDocument.Parse(File.ReadAllText(path), new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
+            return doc.RootElement.TryGetProperty("language", out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "auto" : "auto";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return "auto";
+        }
+    }
 
     /// <summary>設定画面で編集するための複製（キャンセル時に元へ影響させない）。</summary>
     public static AppSettings Clone(AppSettings settings) =>
@@ -94,7 +114,7 @@ public sealed class SettingsStore
             var root = doc.RootElement;
             if (root.ValueKind != JsonValueKind.Object)
             {
-                error = "Desk-Orbis の設定ファイルではありません。";
+                error = L.T("Desk-Orbis の設定ファイルではありません。");
                 return null;
             }
 
@@ -104,7 +124,7 @@ public sealed class SettingsStore
                 var file = JsonSerializer.Deserialize<ExportFile>(text, JsonOptions);
                 if (file?.FormatVersion > ExportFormatVersion)
                 {
-                    error = "新しいバージョンの Desk-Orbis で書き出されたファイルです。アプリを更新してから読み込んでください。";
+                    error = L.T("新しいバージョンの Desk-Orbis で書き出されたファイルです。アプリを更新してから読み込んでください。");
                     return null;
                 }
                 settings = file?.Settings;
@@ -115,38 +135,38 @@ public sealed class SettingsStore
             }
             else
             {
-                error = "Desk-Orbis の設定ファイルではありません。";
+                error = L.T("Desk-Orbis の設定ファイルではありません。");
                 return null;
             }
 
             if (settings == null)
             {
-                error = "設定の内容が空です。";
+                error = L.T("設定の内容が空です。");
                 return null;
             }
             if (settings.SchemaVersion > AppSettings.CurrentSchemaVersion)
             {
-                error = "新しいバージョンの Desk-Orbis の設定です。アプリを更新してから読み込んでください。";
+                error = L.T("新しいバージョンの Desk-Orbis の設定です。アプリを更新してから読み込んでください。");
                 return null;
             }
             settings.SchemaVersion = AppSettings.CurrentSchemaVersion;
             Sanitize(settings);
             if (settings.Categories.Count > MaxCategories)
             {
-                error = $"カテゴリが {settings.Categories.Count} 個あります。Desk-Orbis で使えるカテゴリは {MaxCategories} 個までです。";
+                error = L.F("カテゴリが {0} 個あります。Desk-Orbis で使えるカテゴリは {1} 個までです。", settings.Categories.Count, MaxCategories);
                 return null;
             }
             var tooMany = settings.OtherItemSets.FirstOrDefault(x => x.Categories.Count > MaxCategories);
             if (tooMany != null)
             {
-                error = $"項目セット「{tooMany.Name}」のカテゴリが {tooMany.Categories.Count} 個あります。Desk-Orbis で使えるカテゴリは {MaxCategories} 個までです。";
+                error = L.F("項目セット「{0}」のカテゴリが {1} 個あります。Desk-Orbis で使えるカテゴリは {2} 個までです。", tooMany.Name, tooMany.Categories.Count, MaxCategories);
                 return null;
             }
             return settings;
         }
         catch (Exception ex)
         {
-            error = $"ファイルを読み込めませんでした: {ex.Message}";
+            error = L.F("ファイルを読み込めませんでした: {0}", ex.Message);
             return null;
         }
     }
@@ -193,10 +213,10 @@ public sealed class SettingsStore
         {
             if (Directory.Exists(BackupDirectory))
                 foreach (var f in Directory.GetFiles(BackupDirectory, "settings-????????.json"))
-                    list.Add((File.GetLastWriteTime(f), "毎日の自動バックアップ", f));
+                    list.Add((File.GetLastWriteTime(f), L.T("毎日の自動バックアップ"), f));
             if (Directory.Exists(DataDirectory))
                 foreach (var f in Directory.GetFiles(DataDirectory, "settings.before-*.json"))
-                    list.Add((File.GetLastWriteTime(f), "インポート・復元する前の設定", f));
+                    list.Add((File.GetLastWriteTime(f), L.T("インポート・復元する前の設定"), f));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -271,7 +291,7 @@ public sealed class SettingsStore
         settings = null;
         if (!File.Exists(FilePath))
         {
-            error = "設定ファイルが見つかりません";
+            error = L.T("設定ファイルが見つかりません");
             return false;
         }
         if (!TryRead(FilePath, out settings, out error, out _)) return false;
@@ -289,7 +309,7 @@ public sealed class SettingsStore
             if (File.Exists(BackupPath) && TryRead(BackupPath, out var fromBackup, out _, out _))
             {
                 try { Save(fromBackup!); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-                return new LoadResult(fromBackup!, "設定ファイルが見つからなかったため、バックアップから復元しました。");
+                return new LoadResult(fromBackup!, L.T("設定ファイルが見つからなかったため、バックアップから復元しました。"));
             }
             var created = DefaultSettings.Create();
             Save(created);
@@ -313,7 +333,7 @@ public sealed class SettingsStore
             SaveBlockedReason = UnreadableBlock;
             var fallback = File.Exists(BackupPath) && TryRead(BackupPath, out var b, out _, out _) ? b! : DefaultSettings.Create();
             return new LoadResult(fallback,
-                $"設定ファイルを読み取れませんでした（ほかのアプリが使用中の可能性があります）。設定を守るため、変更の保存を止めています。少し待ってから、通知領域のアイコンの「設定を再読み込み」を選んでください。\n({error})");
+                L.F("設定ファイルを読み取れませんでした（ほかのアプリが使用中の可能性があります）。設定を守るため、変更の保存を止めています。少し待ってから、通知領域のアイコンの「設定を再読み込み」を選んでください。\n({0})", error));
         }
 
         // 破損: 退避してバックアップから復元を試みる
@@ -332,14 +352,14 @@ public sealed class SettingsStore
         if (File.Exists(BackupPath) && TryRead(BackupPath, out var backup, out _, out _))
         {
             RewriteAfterCorruption(backup!, preserved);
-            return new LoadResult(backup!, $"設定ファイルを読み込めなかったため、バックアップから復元しました。\n({error})");
+            return new LoadResult(backup!, L.F("設定ファイルを読み込めなかったため、バックアップから復元しました。\n({0})", error));
         }
 
         var defaults = DefaultSettings.Create();
         RewriteAfterCorruption(defaults, preserved);
         return new LoadResult(defaults,
-            "設定ファイルを読み込めなかったため、初期設定で起動しました。" +
-            (preserved ? $"元のファイルは {Path.GetFileName(corrupt)} に退避済みです。" : "元のファイルはそのまま残しています。") +
+            L.T("設定ファイルを読み込めなかったため、初期設定で起動しました。") +
+            (preserved ? L.F("元のファイルは {0} に退避済みです。", Path.GetFileName(corrupt)) : L.T("元のファイルはそのまま残しています。")) +
             $"\n({error})");
     }
 
@@ -408,7 +428,7 @@ public sealed class SettingsStore
             settings = JsonSerializer.Deserialize<AppSettings>(text, JsonOptions);
             if (settings == null)
             {
-                error = "内容が空です";
+                error = L.T("内容が空です");
                 return false;
             }
             Sanitize(settings);

@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using DeskOrbis.Models;
+using DeskOrbis.Localization;
 
 namespace DeskOrbis.Services;
 
@@ -22,7 +23,7 @@ public static class Launcher
     public static LaunchResult Launch(LaunchItem item)
     {
         if (string.IsNullOrWhiteSpace(item.Target))
-            return LaunchResult.Fail("起動対象が設定されていません");
+            return LaunchResult.Fail(L.T("起動対象が設定されていません"));
 
         var target = Environment.ExpandEnvironmentVariables(item.Target.Trim());
         var psi = new ProcessStartInfo { UseShellExecute = true };
@@ -32,26 +33,26 @@ public static class Launcher
             case ItemType.Url:
                 if (!Uri.TryCreate(target, UriKind.Absolute, out var uri) ||
                     (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
-                    return LaunchResult.Fail("URL は http / https のみ対応しています");
+                    return LaunchResult.Fail(L.T("URL は http / https のみ対応しています"));
                 psi.FileName = uri.AbsoluteUri;
                 break;
 
             case ItemType.Folder:
                 if (!Directory.Exists(target))
-                    return LaunchResult.Fail($"フォルダが見つかりません: {target}");
+                    return LaunchResult.Fail(L.F("フォルダが見つかりません: {0}", target));
                 psi.FileName = target;
                 break;
 
             case ItemType.File:
                 if (!File.Exists(target))
-                    return LaunchResult.Fail($"ファイルが見つかりません: {target}");
+                    return LaunchResult.Fail(L.F("ファイルが見つかりません: {0}", target));
                 psi.FileName = target;
                 break;
 
             case ItemType.App:
                 // "notepad.exe" のようなパス無し指定はシェルの検索に任せる
                 if (Path.IsPathRooted(target) && !File.Exists(target))
-                    return LaunchResult.Fail($"アプリが見つかりません: {target}");
+                    return LaunchResult.Fail(L.F("アプリが見つかりません: {0}", target));
                 psi.FileName = target;
                 if (!string.IsNullOrWhiteSpace(item.Arguments))
                     psi.Arguments = Environment.ExpandEnvironmentVariables(item.Arguments);
@@ -76,7 +77,7 @@ public static class Launcher
                 break;
 
             default:
-                return LaunchResult.Fail("未対応の種類です");
+                return LaunchResult.Fail(L.T("未対応の種類です"));
         }
 
         // 管理者として実行（アプリ・コマンド）
@@ -89,11 +90,11 @@ public static class Launcher
         }
         catch (Win32Exception ex) when (ex.NativeErrorCode == ERROR_CANCELLED)
         {
-            return LaunchResult.Fail("起動がキャンセルされました");
+            return LaunchResult.Fail(L.T("起動がキャンセルされました"));
         }
         catch (Exception ex)
         {
-            return LaunchResult.Fail($"起動に失敗しました: {ex.Message}");
+            return LaunchResult.Fail(L.F("起動に失敗しました: {0}", ex.Message));
         }
     }
 }

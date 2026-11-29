@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using DeskOrbis.Localization;
 
 namespace DeskOrbis.Models;
 
@@ -20,7 +21,7 @@ public static class ItemTree
     /// <summary>グループの入れ子の上限（リングとしては カテゴリ＋中身＋グループ3段 ＝ 最大5段）。</summary>
     public const int MaxGroupDepth = 3;
 
-    public static string GroupDepthMessage => $"グループの中に作れるグループは {MaxGroupDepth} 段までです。";
+    public static string GroupDepthMessage => L.F("グループの中に作れるグループは {0} 段までです。", MaxGroupDepth);
 
     /// <summary>まとまりの深さ（カテゴリ直下 = 0、グループの中 = そのグループまでの段数）。</summary>
     public static int Depth(AppSettings s, string? groupId)
@@ -195,15 +196,15 @@ public static class ItemTree
     public static MoveError? CheckMove(AppSettings s, LaunchItem item, string categoryId, string? groupId)
     {
         var self = s.Items.FirstOrDefault(i => i.Id == item.Id);
-        if (self == null) return new MoveError("項目が見つかりません。", "移動できません");
-        if (!s.Categories.Any(c => c.Id == categoryId)) return new MoveError("移動先のカテゴリが見つかりません。", "移動できません");
+        if (self == null) return new MoveError(L.T("項目が見つかりません。"), L.T("移動できません"));
+        if (!s.Categories.Any(c => c.Id == categoryId)) return new MoveError(L.T("移動先のカテゴリが見つかりません。"), L.T("移動できません"));
 
         if (self.Type == ItemType.Group)
         {
             if (groupId != null && (groupId == self.Id || Descendants(s, self).Any(d => d.Id == groupId)))
-                return new MoveError("グループを、そのグループ自身の中へは移動できません。", "自分の中へは移せません");
+                return new MoveError(L.T("グループを、そのグループ自身の中へは移動できません。"), L.T("自分の中へは移せません"));
             if (Depth(s, groupId) + Height(s, self) > MaxGroupDepth)
-                return new MoveError(GroupDepthMessage, $"グループは {MaxGroupDepth} 段までです");
+                return new MoveError(GroupDepthMessage, L.F("グループは {0} 段までです", MaxGroupDepth));
         }
         else
         {
@@ -213,7 +214,7 @@ public static class ItemTree
                     i.Id != self.Id && (i.Id == launchId || (i.Type == ItemType.Link && i.LinkTargetId == launchId))))
             {
                 var name = Resolve(s, self)?.Name ?? self.Name;
-                return new MoveError($"移動先には、すでに「{name}」があります。", "すでにあります");
+                return new MoveError(L.F("移動先には、すでに「{0}」があります。", name), L.T("すでにあります"));
             }
         }
         return null;
@@ -226,7 +227,7 @@ public static class ItemTree
     public static MoveError? Move(AppSettings s, string itemId, string categoryId, string? groupId, string? afterId = null, string? beforeId = null)
     {
         var item = s.Items.FirstOrDefault(i => i.Id == itemId);
-        if (item == null) return new MoveError("項目が見つかりません。", "移動できません");
+        if (item == null) return new MoveError(L.T("項目が見つかりません。"), L.T("移動できません"));
         var error = CheckMove(s, item, categoryId, groupId);
         if (error != null) return error;
 

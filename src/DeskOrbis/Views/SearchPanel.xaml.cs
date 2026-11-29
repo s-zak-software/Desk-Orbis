@@ -7,6 +7,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using DeskOrbis.Models;
 using DeskOrbis.Services;
+using DeskOrbis.Localization;
 
 namespace DeskOrbis.Views;
 
@@ -46,6 +47,7 @@ public partial class SearchPanel : UserControl
     public SearchPanel()
     {
         InitializeComponent();
+        L.Apply(this);
     }
 
     /// <param name="getRecent">検索欄が空のときに表示する最近使った項目（新しい順）。</param>
@@ -169,8 +171,8 @@ public partial class SearchPanel : UserControl
             // 未入力のときは最近使った項目（F11 履歴）。先頭を選んでおくので Enter ですぐ再起動できる
             var recent = _getRecent?.Invoke() ?? Array.Empty<RecentItem>();
             StatusText.Text = recent.Count == 0
-                ? "↑↓ で選択、Enter で起動、Esc で戻る"
-                : "最近使った項目";
+                ? L.T("↑↓ で選択、Enter で起動、Esc で戻る")
+                : L.T("最近使った項目");
             foreach (var r in recent)
                 ResultList.Items.Add(CreateRow(r.Item, $"{r.Location}  ·  {RelativeTime(r.LaunchedAt)}"));
             if (ResultList.Items.Count > 0) Select(0);
@@ -180,18 +182,18 @@ public partial class SearchPanel : UserControl
         var results = ItemSearch.Search(_getSettings(), query);
         // 登録した項目の後に、スタートメニューのアプリ（登録していないもの）を並べる
         var apps = _searchApps?.Invoke(query) ?? Array.Empty<LaunchItem>();
-        StatusText.Text = results.Count + apps.Count == 0 ? "見つかりません"
-            : apps.Count == 0 ? $"{results.Count} 件"
-            : $"{results.Count + apps.Count} 件（スタートメニューのアプリ {apps.Count} 件を含む）　右クリックでリングに登録";
+        StatusText.Text = results.Count + apps.Count == 0 ? L.T("見つかりません")
+            : apps.Count == 0 ? L.F("{0} 件", results.Count)
+            : L.F("{0} 件（スタートメニューのアプリ {1} 件を含む）　右クリックでリングに登録", results.Count + apps.Count, apps.Count);
         foreach (var r in results) ResultList.Items.Add(CreateRow(r.Item, $"{r.Location}  ·  {TargetText(r.Item)}"));
-        foreach (var app in apps) ResultList.Items.Add(CreateRow(app, "スタートメニューのアプリ"));
+        foreach (var app in apps) ResultList.Items.Add(CreateRow(app, L.T("スタートメニューのアプリ")));
         if (ResultList.Items.Count > 0) Select(0);
     }
 
     /// <summary>行の補足に出す対象。スタートメニューのアプリは内部名（shell:AppsFolder\…）の代わりに分かる言葉で。</summary>
     private static string TargetText(LaunchItem item) =>
-        item.Type == ItemType.Text ? "定型文: " + FirstLine(item.Target)
-        : item.Target.StartsWith(CatalogApp.TargetPrefix, StringComparison.OrdinalIgnoreCase) ? "スタートメニューのアプリ" : item.Target;
+        item.Type == ItemType.Text ? L.T("定型文: ") + FirstLine(item.Target)
+        : item.Target.StartsWith(CatalogApp.TargetPrefix, StringComparison.OrdinalIgnoreCase) ? L.T("スタートメニューのアプリ") : item.Target;
 
     private static string FirstLine(string text)
     {
@@ -203,10 +205,10 @@ public partial class SearchPanel : UserControl
     private static string RelativeTime(DateTime at)
     {
         var span = DateTime.Now - at;
-        if (span.TotalMinutes < 1) return "たった今";
-        if (span.TotalMinutes < 60) return $"{(int)span.TotalMinutes}分前";
-        if (at.Date == DateTime.Today) return $"{(int)span.TotalHours}時間前";
-        if (at.Date == DateTime.Today.AddDays(-1)) return "昨日";
+        if (span.TotalMinutes < 1) return L.T("たった今");
+        if (span.TotalMinutes < 60) return L.F("{0}分前", (int)span.TotalMinutes);
+        if (at.Date == DateTime.Today) return L.F("{0}時間前", (int)span.TotalHours);
+        if (at.Date == DateTime.Today.AddDays(-1)) return L.T("昨日");
         return at.Year == DateTime.Today.Year ? at.ToString("M/d") : at.ToString("yyyy/M/d");
     }
 

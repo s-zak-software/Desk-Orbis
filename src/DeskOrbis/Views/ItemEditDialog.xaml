@@ -9,9 +9,9 @@
         WindowStartupLocation="CenterOwner"
         ShowInTaskbar="False"
         ThemeMode="Dark"
-        Background="{x:Static v:Palette.DialogBackground}"
+        Background="{Binding Source={x:Static v:Palette.DialogBackground}}"
         FontFamily="Yu Gothic UI, Segoe UI">
-    <Border Background="{x:Static v:Palette.DialogBackground}" Padding="20">
+    <Border Background="{Binding Source={x:Static v:Palette.DialogBackground}}" Padding="20">
     <Grid>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="110" />
@@ -59,7 +59,7 @@
         <StackPanel Grid.Row="6" Grid.Column="1" Orientation="Horizontal" Margin="0,0,0,10">
             <TextBox x:Name="ColorBox" Width="120" TextChanged="ColorBox_TextChanged" />
             <Border x:Name="ColorSwatch" Width="22" Height="22" CornerRadius="11" Margin="10,0,0,0"
-                    BorderThickness="1" BorderBrush="{x:Static v:Palette.DialogOutline}" />
+                    BorderThickness="1" BorderBrush="{Binding Source={x:Static v:Palette.DialogOutline}}" />
             <TextBlock Text="例: #FF8A65（空欄で既定）" Opacity="0.6" VerticalAlignment="Center" Margin="10,0,0,0" />
         </StackPanel>
 
@@ -69,7 +69,7 @@
             <CheckBox x:Name="EnabledCheck" Content="メニューに表示する" Margin="0,0,0,6" />
         </StackPanel>
 
-        <TextBlock Grid.Row="8" Grid.Column="0" Grid.ColumnSpan="3" x:Name="ErrorText" Foreground="{x:Static v:Palette.DialogError}"
+        <TextBlock Grid.Row="8" Grid.Column="0" Grid.ColumnSpan="3" x:Name="ErrorText" Foreground="{Binding Source={x:Static v:Palette.DialogError}}"
                    TextWrapping="Wrap" Visibility="Collapsed" Margin="0,6,0,0" />
 
         <StackPanel Grid.Row="9" Grid.ColumnSpan="3" Orientation="Horizontal" HorizontalAlignment="Right"

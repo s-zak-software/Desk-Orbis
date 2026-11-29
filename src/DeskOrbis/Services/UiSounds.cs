@@ -4,6 +4,7 @@ using System.IO;
 using System.Media;
 using System.Threading.Tasks;
 using DeskOrbis.Models;
+using DeskOrbis.Localization;
 
 namespace DeskOrbis.Services;
 
@@ -34,12 +35,12 @@ public static class UiSounds
     /// <summary>設定画面の一覧用の名前。</summary>
     public static readonly (SoundTheme Theme, string Label)[] Themes =
     {
-        (SoundTheme.Stardust, "星くず（きらめく鈴）"),
-        (SoundTheme.CosmicBell, "宇宙の鐘（長い余韻）"),
-        (SoundTheme.Nebula, "星雲（ふわっと広がる和音）"),
-        (SoundTheme.ShootingStar, "流れ星（左右に流れる）"),
-        (SoundTheme.DeepSpace, "深宇宙（遠くの信号音）"),
-        (SoundTheme.Crystal, "水晶（澄んだガラス）"),
+        (SoundTheme.Stardust, L.T("星くず（きらめく鈴）")),
+        (SoundTheme.CosmicBell, L.T("宇宙の鐘（長い余韻）")),
+        (SoundTheme.Nebula, L.T("星雲（ふわっと広がる和音）")),
+        (SoundTheme.ShootingStar, L.T("流れ星（左右に流れる）")),
+        (SoundTheme.DeepSpace, L.T("深宇宙（遠くの信号音）")),
+        (SoundTheme.Crystal, L.T("水晶（澄んだガラス）")),
     };
 
     public static void PlayOpen(AppSettings s)

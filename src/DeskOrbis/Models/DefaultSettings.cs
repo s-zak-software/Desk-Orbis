@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using DeskOrbis.Localization;
 
 namespace DeskOrbis.Models;
 
@@ -14,10 +15,10 @@ public static class DefaultSettings
             Categories = new List<Category>
             {
                 new() { Id = "web",     Name = "Web",      Glyph = "\uE774", Slot = 0 },
-                new() { Id = "apps",    Name = "アプリ",   Glyph = "\uE71D", Slot = 1 },
-                new() { Id = "tools",   Name = "ツール",   Glyph = "\uE90F", Slot = 2 },
-                new() { Id = "files",   Name = "ファイル", Glyph = "\uE8A5", Slot = 4 },
-                new() { Id = "folders", Name = "フォルダ", Glyph = "\uE8B7", Slot = 6 },
+                new() { Id = "apps",    Name = L.T("アプリ"),   Glyph = "\uE71D", Slot = 1 },
+                new() { Id = "tools",   Name = L.T("ツール"),   Glyph = "\uE90F", Slot = 2 },
+                new() { Id = "files",   Name = L.T("ファイル"), Glyph = "\uE8A5", Slot = 4 },
+                new() { Id = "folders", Name = L.T("フォルダ"), Glyph = "\uE8B7", Slot = 6 },
                 // Slot 3, 5, 7 は空きスロット
             },
         };
@@ -41,29 +42,29 @@ public static class DefaultSettings
         Add("web", "GitHub", ItemType.Url, "https://github.com/");
         Add("web", "Wikipedia", ItemType.Url, "https://ja.wikipedia.org/");
 
-        Add("apps", "メモ帳", ItemType.App, "notepad.exe");
-        Add("apps", "電卓", ItemType.App, "calc.exe");
-        Add("apps", "ペイント", ItemType.App, "mspaint.exe");
-        Add("apps", "エクスプローラー", ItemType.App, "explorer.exe");
+        Add("apps", L.T("メモ帳"), ItemType.App, "notepad.exe");
+        Add("apps", L.T("電卓"), ItemType.App, "calc.exe");
+        Add("apps", L.T("ペイント"), ItemType.App, "mspaint.exe");
+        Add("apps", L.T("エクスプローラー"), ItemType.App, "explorer.exe");
 
-        Add("tools", "タスクマネージャー", ItemType.App, "taskmgr.exe");
-        Add("tools", "コントロールパネル", ItemType.App, "control.exe");
-        Add("tools", "コマンドプロンプト", ItemType.App, "cmd.exe");
+        Add("tools", L.T("タスクマネージャー"), ItemType.App, "taskmgr.exe");
+        Add("tools", L.T("コントロールパネル"), ItemType.App, "control.exe");
+        Add("tools", L.T("コマンドプロンプト"), ItemType.App, "cmd.exe");
         Add("tools", "PowerShell", ItemType.App, "powershell.exe");
-        Add("tools", "文字コード表", ItemType.App, "charmap.exe");
+        Add("tools", L.T("文字コード表"), ItemType.App, "charmap.exe");
         Add("tools", "Snipping Tool", ItemType.App, "snippingtool.exe");
-        Add("tools", "リソースモニター", ItemType.App, "resmon.exe");
-        Add("tools", "デバイスマネージャー", ItemType.App, "devmgmt.msc");
-        Add("tools", "サービス", ItemType.App, "services.msc");
-        Add("tools", "システム情報", ItemType.App, "msinfo32.exe");
+        Add("tools", L.T("リソースモニター"), ItemType.App, "resmon.exe");
+        Add("tools", L.T("デバイスマネージャー"), ItemType.App, "devmgmt.msc");
+        Add("tools", L.T("サービス"), ItemType.App, "services.msc");
+        Add("tools", L.T("システム情報"), ItemType.App, "msinfo32.exe");
 
         // Desk-Orbis の説明（インストール先に同梱している README）
-        Add("files", "Desk-Orbis の説明", ItemType.File, System.IO.Path.Combine(AppContext.BaseDirectory, "README.txt"));
+        Add("files", L.T("Desk-Orbis の説明"), ItemType.File, System.IO.Path.Combine(AppContext.BaseDirectory, "README.txt"));
 
-        Add("folders", "ドキュメント", ItemType.Folder, Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments));
-        Add("folders", "ダウンロード", ItemType.Folder, @"%USERPROFILE%\Downloads");
-        Add("folders", "デスクトップ", ItemType.Folder, Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory));
-        Add("folders", "ユーザー", ItemType.Folder, "%USERPROFILE%");
+        Add("folders", L.T("ドキュメント"), ItemType.Folder, Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments));
+        Add("folders", L.T("ダウンロード"), ItemType.Folder, @"%USERPROFILE%\Downloads");
+        Add("folders", L.T("デスクトップ"), ItemType.Folder, Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory));
+        Add("folders", L.T("ユーザー"), ItemType.Folder, "%USERPROFILE%");
 
         return s;
     }

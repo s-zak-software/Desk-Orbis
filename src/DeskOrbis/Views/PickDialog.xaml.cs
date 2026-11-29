@@ -4,6 +4,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using DeskOrbis.Localization;
 
 namespace DeskOrbis.Views;
 
@@ -28,6 +29,7 @@ public partial class PickDialog : Window
     {
         InitializeComponent();
         Palette.ApplyTo(this);
+        L.Apply(this);
         Title = title;
         PromptText.Text = prompt;
         _entries = entries;

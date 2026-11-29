@@ -46,8 +46,9 @@ SetupIconFile=..\src\DeskOrbis\Assets\DeskOrbis.ico
 UninstallDisplayIcon={app}\{#AppExe}
 UninstallDisplayName={#AppName}
 WizardStyle=modern
-; 言語は Windows の表示言語から自動で選ぶ（選択画面は出さない）
-ShowLanguageDialog=auto
+; 最初に言語を選ぶ（Windows の表示言語の言語を選んだ状態で出す）。選んだ言語はアプリの初期の言語にもなる（下の Registry の Language）
+ShowLanguageDialog=yes
+LanguageDetectionMethod=uilanguage
 Compression=lzma2/ultra64
 SolidCompression=yes
 
@@ -55,14 +56,39 @@ OutputDir=..\publish
 OutputBaseFilename=Desk-Orbis-{#AppVersion}-setup
 
 [Languages]
+; Name はアプリの言語のコード（Localization\L.cs の L.All。ハイフン・大文字小文字は区別しない）と対応させる
 Name: "ja"; MessagesFile: "compiler:Languages\Japanese.isl"
 Name: "en"; MessagesFile: "compiler:Default.isl"
+Name: "zhhans"; MessagesFile: "Languages\ChineseSimplified.isl"
+Name: "zhhant"; MessagesFile: "Languages\ChineseTraditional.isl"
+Name: "ko"; MessagesFile: "compiler:Languages\Korean.isl"
+Name: "de"; MessagesFile: "compiler:Languages\German.isl"
+Name: "fr"; MessagesFile: "compiler:Languages\French.isl"
+Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"
+Name: "ptbr"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
+Name: "vi"; MessagesFile: "Languages\Vietnamese.isl"
 
 [CustomMessages]
 ja.AutoStart=Windows の起動時に Desk-Orbis を起動する
 en.AutoStart=Start Desk-Orbis when Windows starts
+zhhans.AutoStart=Windows 启动时启动 Desk-Orbis
+zhhant.AutoStart=Windows 啟動時啟動 Desk-Orbis
+ko.AutoStart=Windows 시작 시 Desk-Orbis 실행
+de.AutoStart=Desk-Orbis beim Start von Windows starten
+fr.AutoStart=Lancer Desk-Orbis au démarrage de Windows
+es.AutoStart=Iniciar Desk-Orbis al iniciar Windows
+ptbr.AutoStart=Iniciar o Desk-Orbis ao iniciar o Windows
+vi.AutoStart=Khởi chạy Desk-Orbis khi Windows khởi động
 ja.DeleteSettings=設定ファイル（登録した項目やカテゴリ）も削除しますか？%n%n「いいえ」を選ぶと設定は残り、再インストール時にそのまま使えます。
 en.DeleteSettings=Also delete your settings (registered items and categories)?%n%nChoose "No" to keep them for a future reinstall.
+zhhans.DeleteSettings=是否同时删除设置（已注册的项目和类别）？%n%n选择“否”将保留设置，重新安装后可继续使用。
+zhhant.DeleteSettings=是否同時刪除設定（已登錄的項目和類別）？%n%n選擇「否」將保留設定，重新安裝後可繼續使用。
+ko.DeleteSettings=설정(등록한 항목과 범주)도 삭제하시겠습니까?%n%n"아니요"를 선택하면 설정이 남아 다시 설치할 때 그대로 사용할 수 있습니다.
+de.DeleteSettings=Auch die Einstellungen (registrierte Elemente und Kategorien) löschen?%n%nWählen Sie „Nein“, um sie für eine spätere Neuinstallation zu behalten.
+fr.DeleteSettings=Supprimer également vos paramètres (éléments et catégories enregistrés) ?%n%nChoisissez « Non » pour les conserver en vue d'une réinstallation.
+es.DeleteSettings=¿Eliminar también la configuración (elementos y categorías registrados)?%n%nElija "No" para conservarla para una futura reinstalación.
+ptbr.DeleteSettings=Excluir também as configurações (itens e categorias registrados)?%n%nEscolha "Não" para mantê-las para uma futura reinstalação.
+vi.DeleteSettings=Xóa cả cài đặt (các mục và danh mục đã đăng ký)?%n%nChọn "Không" để giữ lại cho lần cài đặt sau.
 
 [Tasks]
 ; 自動起動は初めてのインストールのときだけ選ぶ。上書き更新では表示せず、今の状態（アプリの設定画面で変えたもの）を保つ
@@ -71,13 +97,16 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [Files]
 Source: "{#AppExePath}"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\build\README.txt"; DestDir: "{app}"; Flags: ignoreversion isreadme
+Source: "..\build\README.txt"; DestDir: "{app}"; Flags: ignoreversion isreadme; Languages: ja
+Source: "..\build\README.en.txt"; DestDir: "{app}"; DestName: "README.txt"; Flags: ignoreversion isreadme; Languages: en zhhans zhhant ko de fr es ptbr vi
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
 
 [Registry]
+; インストールで選んだ言語。アプリの言語が「自動」のときに使う（Localization\L.cs）
+Root: HKCU; Subkey: "Software\Desk-Orbis"; ValueType: string; ValueName: "Language"; ValueData: "{language}"; Flags: uninsdeletekey
 ; 自動起動。アプリの設定画面と同じ場所・値名（Services\AutoStart.cs と揃える）
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "{#AppName}"; \
   ValueData: """{app}\{#AppExe}"" --autostart"; Flags: uninsdeletevalue; Tasks: autostart

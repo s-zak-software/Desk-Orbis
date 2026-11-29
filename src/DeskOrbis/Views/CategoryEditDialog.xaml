@@ -9,9 +9,9 @@
         WindowStartupLocation="CenterOwner"
         ShowInTaskbar="False"
         ThemeMode="Dark"
-        Background="{x:Static v:Palette.DialogBackground}"
+        Background="{Binding Source={x:Static v:Palette.DialogBackground}}"
         FontFamily="Yu Gothic UI, Segoe UI">
-    <Border Background="{x:Static v:Palette.DialogBackground}" Padding="20">
+    <Border Background="{Binding Source={x:Static v:Palette.DialogBackground}}" Padding="20">
         <Grid>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="90" />
@@ -34,7 +34,7 @@
             <TextBlock Grid.Row="2" Text="アイコン" VerticalAlignment="Center" />
             <ContentControl Grid.Row="2" Grid.Column="1" x:Name="GlyphHost" Margin="0,0,0,10" HorizontalAlignment="Left" />
 
-            <TextBlock Grid.Row="3" Grid.ColumnSpan="2" x:Name="ErrorText" Foreground="{x:Static v:Palette.DialogError}"
+            <TextBlock Grid.Row="3" Grid.ColumnSpan="2" x:Name="ErrorText" Foreground="{Binding Source={x:Static v:Palette.DialogError}}"
                        Visibility="Collapsed" Margin="0,4,0,0" />
 
             <StackPanel Grid.Row="4" Grid.ColumnSpan="2" Orientation="Horizontal" HorizontalAlignment="Right"

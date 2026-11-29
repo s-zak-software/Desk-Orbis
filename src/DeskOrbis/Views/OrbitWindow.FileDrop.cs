@@ -4,6 +4,7 @@ using System.Linq;
 using System.Windows;
 using DeskOrbis.Models;
 using DeskOrbis.Services;
+using DeskOrbis.Localization;
 
 namespace DeskOrbis.Views;
 
@@ -106,7 +107,7 @@ public partial class OrbitWindow
             _dropHint.Visibility = Visibility.Collapsed;
             return;
         }
-        _dropHintText.Text = $"「{target.Place}」に登録";
+        _dropHintText.Text = L.F("「{0}」に登録", target.Place);
         _dropHintText.Foreground = TextMain;
         _dropHint.Background = TrailFill;
         _dropHint.Visibility = Visibility.Visible;
@@ -149,7 +150,7 @@ public partial class OrbitWindow
         Activate();
         FocusForTyping();
         ShowMessage(added.Count == 1
-            ? $"「{added[0].Name}」を「{target.Place}」に登録しました。"
-            : $"{added.Count} 件を「{target.Place}」に登録しました。", isError: false);
+            ? L.F("「{0}」を「{1}」に登録しました。", added[0].Name, target.Place)
+            : L.F("{0} 件を「{1}」に登録しました。", added.Count, target.Place), isError: false);
     }
 }

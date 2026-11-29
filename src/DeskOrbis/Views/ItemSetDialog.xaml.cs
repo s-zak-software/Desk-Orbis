@@ -1,6 +1,7 @@
 using System;
 using System.Windows;
 using DeskOrbis.Services;
+using DeskOrbis.Localization;
 
 namespace DeskOrbis.Views;
 
@@ -22,11 +23,12 @@ public partial class ItemSetDialog : Window
     {
         InitializeComponent();
         Palette.ApplyTo(this);
+        L.Apply(this);
         _validate = validate;
-        Title = create ? "新しい項目セット" : "項目セットの名前を変更";
+        Title = create ? L.T("新しい項目セット") : L.T("項目セットの名前を変更");
         PromptText.Text = create
-            ? $"新しい項目セットの名前を入力してください（例: 仕事用・自宅用）。作ると、そのセットに切り替わります。\n今のセット: {currentName}"
-            : $"「{currentName}」の新しい名前を入力してください。";
+            ? L.F("新しい項目セットの名前を入力してください（例: 仕事用・自宅用）。作ると、そのセットに切り替わります。\n今のセット: {0}", currentName)
+            : L.F("「{0}」の新しい名前を入力してください。", currentName);
         ContentPanel.Visibility = create ? Visibility.Visible : Visibility.Collapsed;
         NameBox.Text = initialName;
         Loaded += (_, _) =>

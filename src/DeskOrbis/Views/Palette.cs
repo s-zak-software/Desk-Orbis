@@ -195,6 +195,13 @@ public static class Palette
         }
     }
 
-    private static void Set(SolidColorBrush brush, string hex) =>
+    /// <summary>
+    /// 色を書き換える。共有のブラシは画面の型（Style・ControlTemplate）に直接書くと WPF が凍結して書き換えられなくなるため、
+    /// XAML では {Binding Source={x:Static v:Palette.○○}} の形で使う。万一凍結されていても、落ちずにその色のままにする。
+    /// </summary>
+    private static void Set(SolidColorBrush brush, string hex)
+    {
+        if (brush.IsFrozen) return;
         brush.Color = (Color)ColorConverter.ConvertFromString(hex);
+    }
 }

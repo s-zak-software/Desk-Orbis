@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using DeskOrbis.Models;
+using DeskOrbis.Localization;
 
 namespace DeskOrbis.Services;
 
@@ -24,7 +25,7 @@ public enum NewItemSetContent
 /// </summary>
 public static class ItemSets
 {
-    public const string DefaultName = "メイン";
+    public static string DefaultName => L.T("メイン");
     public const int MaxNameLength = 30;
 
     /// <summary>一覧（表示順）と、使っているセットの位置。</summary>
@@ -40,11 +41,11 @@ public static class ItemSets
     public static string? ValidateName(AppSettings s, string name, string? exceptCurrent = null)
     {
         name = name.Trim();
-        if (name.Length == 0) return "名前を入力してください。";
-        if (name.Length > MaxNameLength) return $"名前は {MaxNameLength} 文字までにしてください。";
+        if (name.Length == 0) return L.T("名前を入力してください。");
+        if (name.Length > MaxNameLength) return L.F("名前は {0} 文字までにしてください。", MaxNameLength);
         var (names, _) = List(s);
         if (names.Any(n => n != exceptCurrent && string.Equals(n, name, StringComparison.CurrentCultureIgnoreCase)))
-            return $"「{name}」という項目セットはもうあります。別の名前にしてください。";
+            return L.F("「{0}」という項目セットはもうあります。別の名前にしてください。", name);
         return null;
     }
 
@@ -126,7 +127,7 @@ public static class ItemSets
         var used = new HashSet<string>(StringComparer.CurrentCultureIgnoreCase) { s.ActiveItemSet };
         foreach (var set in s.OtherItemSets)
         {
-            var name = string.IsNullOrWhiteSpace(set.Name) ? "セット" : set.Name.Trim();
+            var name = string.IsNullOrWhiteSpace(set.Name) ? L.T("セット") : set.Name.Trim();
             string unique = name;
             for (int n = 2; !used.Add(unique); n++) unique = $"{name} ({n})";
             set.Name = unique;

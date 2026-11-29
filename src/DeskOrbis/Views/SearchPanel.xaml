@@ -18,7 +18,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{x:Static v:Palette.FocusFill}" />
+                                <Setter TargetName="Bd" Property="Background" Value="{Binding Source={x:Static v:Palette.FocusFill}}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -29,21 +29,21 @@
 
     <StackPanel>
         <!-- 検索欄 -->
-        <Border Background="{x:Static v:Palette.NodeFill}" BorderBrush="{x:Static v:Palette.GroupStroke}" BorderThickness="1.5" CornerRadius="10" Padding="12,0">
+        <Border Background="{Binding Source={x:Static v:Palette.NodeFill}}" BorderBrush="{Binding Source={x:Static v:Palette.GroupStroke}}" BorderThickness="1.5" CornerRadius="10" Padding="12,0">
             <Grid>
                 <TextBlock Text="&#xE721;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15"
-                           Foreground="{x:Static v:Palette.TextDim}" VerticalAlignment="Center" />
+                           Foreground="{Binding Source={x:Static v:Palette.TextDim}}" VerticalAlignment="Center" />
                 <TextBlock x:Name="Placeholder" Text="名前・パス・カテゴリで検索" Margin="30,0,0,0" FontSize="14"
-                           Foreground="{x:Static v:Palette.TextFaint}" VerticalAlignment="Center" IsHitTestVisible="False" />
+                           Foreground="{Binding Source={x:Static v:Palette.TextFaint}}" VerticalAlignment="Center" IsHitTestVisible="False" />
                 <TextBox x:Name="QueryBox" Margin="26,0,0,0" Height="42" FontSize="15"
-                         Background="Transparent" BorderThickness="0" Foreground="{x:Static v:Palette.TextMain}" CaretBrush="{x:Static v:Palette.TextMain}"
-                         SelectionBrush="{x:Static v:Palette.FocusFill}" VerticalContentAlignment="Center"
+                         Background="Transparent" BorderThickness="0" Foreground="{Binding Source={x:Static v:Palette.TextMain}}" CaretBrush="{Binding Source={x:Static v:Palette.TextMain}}"
+                         SelectionBrush="{Binding Source={x:Static v:Palette.FocusFill}}" VerticalContentAlignment="Center"
                          TextChanged="QueryBox_TextChanged" PreviewKeyDown="QueryBox_PreviewKeyDown" />
             </Grid>
         </Border>
 
         <!-- 件数・案内 -->
-        <TextBlock x:Name="StatusText" Margin="6,8,6,0" FontSize="11" Foreground="{x:Static v:Palette.TextDim}" />
+        <TextBlock x:Name="StatusText" Margin="6,8,6,0" FontSize="11" Foreground="{Binding Source={x:Static v:Palette.TextDim}}" />
 
         <!-- 結果（スクロールバーは出さず、選択に合わせて自動スクロール） -->
         <ListBox x:Name="ResultList" Margin="0,4,0,0" MaxHeight="336"

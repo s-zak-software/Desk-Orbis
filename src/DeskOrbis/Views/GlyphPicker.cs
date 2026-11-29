@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using DeskOrbis.Models;
+using DeskOrbis.Localization;
 
 namespace DeskOrbis.Views;
 
@@ -15,7 +16,7 @@ public static class GlyphPicker
     {
         var box = new ComboBox { MaxDropDownHeight = 360 };
         var presets = GlyphPresets.All.ToList();
-        if (presets.All(p => p.Glyph != glyph)) presets.Insert(0, new GlyphPreset(glyph, "（現在）"));
+        if (presets.All(p => p.Glyph != glyph)) presets.Insert(0, new GlyphPreset(glyph, L.T("（現在）")));
 
         foreach (var p in presets)
         {

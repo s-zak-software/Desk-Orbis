@@ -20,7 +20,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ContextMenu">
-                        <Border Background="{x:Static v:Palette.MenuFill}" BorderBrush="{x:Static v:Palette.MenuBorder}" BorderThickness="1"
+                        <Border Background="{Binding Source={x:Static v:Palette.MenuFill}}" BorderBrush="{Binding Source={x:Static v:Palette.MenuBorder}}" BorderThickness="1"
                                 CornerRadius="8" Padding="4" Margin="0,0,8,8">
                             <Border.Effect>
                                 <DropShadowEffect BlurRadius="12" ShadowDepth="3" Opacity="0.5" />
@@ -34,7 +34,7 @@
 
         <Style x:Key="OrbitMenuItem" TargetType="MenuItem">
             <Setter Property="OverridesDefaultStyle" Value="True" />
-            <Setter Property="Foreground" Value="{x:Static v:Palette.TextMain}" />
+            <Setter Property="Foreground" Value="{Binding Source={x:Static v:Palette.TextMain}}" />
             <Setter Property="FontSize" Value="12.5" />
             <Setter Property="Template">
                 <Setter.Value>
@@ -50,8 +50,8 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsHighlighted" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{x:Static v:Palette.FocusFill}" />
-                                <Setter Property="Foreground" Value="{x:Static v:Palette.TextOnFocus}" />
+                                <Setter TargetName="Bd" Property="Background" Value="{Binding Source={x:Static v:Palette.FocusFill}}" />
+                                <Setter Property="Foreground" Value="{Binding Source={x:Static v:Palette.TextOnFocus}}" />
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Opacity" Value="0.4" />
@@ -67,7 +67,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Separator">
-                        <Border Height="1" Margin="8,4" Background="{x:Static v:Palette.MenuSeparator}" />
+                        <Border Height="1" Margin="8,4" Background="{Binding Source={x:Static v:Palette.MenuSeparator}}" />
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>

@@ -8,13 +8,13 @@
         ResizeMode="NoResize"
         WindowStartupLocation="CenterScreen"
         ThemeMode="Dark"
-        Background="{x:Static v:Palette.DialogBackground}"
+        Background="{Binding Source={x:Static v:Palette.DialogBackground}}"
         FontFamily="Yu Gothic UI, Segoe UI">
     <Window.Resources>
         <Style x:Key="Glyph" TargetType="TextBlock">
             <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets" />
             <Setter Property="FontSize" Value="18" />
-            <Setter Property="Foreground" Value="{x:Static v:Palette.Accent}" />
+            <Setter Property="Foreground" Value="{Binding Source={x:Static v:Palette.Accent}}" />
             <Setter Property="Width" Value="34" />
             <Setter Property="VerticalAlignment" Value="Top" />
             <Setter Property="Margin" Value="0,2,0,0" />
@@ -30,7 +30,7 @@
             <Setter Property="LineHeight" Value="20" />
         </Style>
     </Window.Resources>
-    <Border Background="{x:Static v:Palette.DialogBackground}" Padding="26,22">
+    <Border Background="{Binding Source={x:Static v:Palette.DialogBackground}}" Padding="26,22">
         <StackPanel>
             <TextBlock Text="Desk-Orbis へようこそ" FontSize="22" FontWeight="SemiBold" />
             <TextBlock Style="{StaticResource Body}" Margin="0,6,0,0"

@@ -1,5 +1,6 @@
 using System;
 using System.Windows;
+using DeskOrbis.Localization;
 
 namespace DeskOrbis.Views;
 
@@ -16,10 +17,11 @@ public partial class GuideWindow : Window
     {
         InitializeComponent();
         Palette.ApplyTo(this);
+        L.Apply(this);
         _openMenu = openMenu;
         _openSettings = openSettings;
-        OpenText.Text = $"{hotkeyText} を押すと、マウスポインターのある画面の中央に開きます（ホットキーは設定で変えられます）。" +
-                        "スタートメニューやタスクバーにピン留めした Desk-Orbis のアイコン、通知領域のアイコンのクリックでも開けます。";
+        OpenText.Text = L.F("{0} を押すと、マウスポインターのある画面の中央に開きます（ホットキーは設定で変えられます）。", hotkeyText) +
+                        L.T("スタートメニューやタスクバーにピン留めした Desk-Orbis のアイコン、通知領域のアイコンのクリックでも開けます。");
     }
 
     private void OpenMenu_Click(object sender, RoutedEventArgs e)

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using DeskOrbis.Localization;
 
 namespace DeskOrbis.Models;
 
@@ -8,6 +9,9 @@ public sealed class AppSettings
     public const int CurrentSchemaVersion = 1;
 
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
+
+    /// <summary>表示する言語のコード（ja・en など）。auto = インストールで選んだ言語 → Windows の表示言語。変えたら再起動で反映。</summary>
+    public string Language { get; set; } = "auto";
 
     /// <summary>例: "Alt+Space", "Alt+Q", "Pause"</summary>
     public string Hotkey { get; set; } = "Alt+Space";
@@ -98,7 +102,7 @@ public sealed class AppSettings
     public List<LaunchItem> Items { get; set; } = new();
 
     /// <summary>使っている項目セットの名前（仕事用・自宅用など）。中身は Categories / Items。</summary>
-    public string ActiveItemSet { get; set; } = "メイン";
+    public string ActiveItemSet { get; set; } = L.T("メイン");
 
     /// <summary>使っている項目セットの、一覧での位置（ほかのセットの並びに差し込む位置）。</summary>
     public int ActiveItemSetIndex { get; set; }

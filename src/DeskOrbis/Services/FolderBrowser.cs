@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using DeskOrbis.Models;
+using DeskOrbis.Localization;
 
 namespace DeskOrbis.Services;
 
@@ -54,7 +55,7 @@ public static class FolderBrowser
 
         var task = Task.Run(() => Enumerate(folderPath));
         if (!task.Wait(LoadTimeout))
-            return (new List<LaunchItem>(), "フォルダの読み込みに時間がかかっています（ネットワーク上のフォルダなど）。クリックするとエクスプローラーで開けます。");
+            return (new List<LaunchItem>(), L.T("フォルダの読み込みに時間がかかっています（ネットワーク上のフォルダなど）。クリックするとエクスプローラーで開けます。"));
         var (items, error) = task.Result;
         if (error == null) Cache[folderPath] = (DateTime.UtcNow, items);
         return (Retag(items, categoryId), error);
@@ -71,7 +72,7 @@ public static class FolderBrowser
         try
         {
             var dir = new DirectoryInfo(folderPath);
-            if (!dir.Exists) return (new List<LaunchItem>(), $"フォルダが見つかりません: {folderPath}");
+            if (!dir.Exists) return (new List<LaunchItem>(), L.F("フォルダが見つかりません: {0}", folderPath));
 
             var entries = dir.EnumerateFileSystemInfos()
                 .Where(e => (e.Attributes & (FileAttributes.Hidden | FileAttributes.System)) == 0)
@@ -87,7 +88,7 @@ public static class FolderBrowser
             {
                 items.Add(new LaunchItem
                 {
-                    Id = MorePrefix + folderPath, Name = $"ほか {entries.Count - MaxEntries} 件…",
+                    Id = MorePrefix + folderPath, Name = L.F("ほか {0} 件…", entries.Count - MaxEntries),
                     Type = ItemType.Folder, Target = folderPath, Order = items.Count,
                 });
             }
@@ -95,7 +96,7 @@ public static class FolderBrowser
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or System.Security.SecurityException)
         {
-            return (new List<LaunchItem>(), $"フォルダを開けません: {ex.Message}");
+            return (new List<LaunchItem>(), L.F("フォルダを開けません: {0}", ex.Message));
         }
     }
 

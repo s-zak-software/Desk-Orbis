@@ -17,6 +17,7 @@ using DeskOrbis.Models;
 using DeskOrbis.Native;
 using DeskOrbis.Services;
 using Container = DeskOrbis.Models.Container;
+using DeskOrbis.Localization;
 
 namespace DeskOrbis.Views;
 
@@ -920,7 +921,7 @@ public partial class OrbitWindow : Window
             {
                 name = item.Name;
                 shell.Child = GroupGlyphElement(item.Icon);
-                shell.ToolTip = $"{item.Name}（グループ）";
+                shell.ToolTip = L.F("{0}（グループ）", item.Name);
             }
             else
             {
@@ -941,10 +942,10 @@ public partial class OrbitWindow : Window
                 bool running = _running.IsRunning(target);
                 shell.Child = WithRunningDot(icon != null ? IconImage(icon) : ItemGlyph(target.Type), running, 4);
                 if (running) shell.Tag = RunningTag;
-                shell.ToolTip = (running ? "（起動中: クリックでウィンドウに切り替え）\n" : "") + (item.Type == ItemType.Link
-                    ? $"{name}\n{target.Target}\n（リンク元: {ItemTree.LocationLabel(settings, target)}）"
-                    : $"{name}\n{(target.Type == ItemType.Text ? "定型文（選ぶと貼り付け）" : target.Target)}")
-                    + (target.RunAsAdmin ? "\n（管理者として実行）" : "");
+                shell.ToolTip = (running ? L.T("（起動中: クリックでウィンドウに切り替え）\n") : "") + (item.Type == ItemType.Link
+                    ? L.F("{0}\n{1}\n（リンク元: {2}）", name, target.Target, ItemTree.LocationLabel(settings, target))
+                    : L.F("{0}\n{1}", name, (target.Type == ItemType.Text ? L.T("定型文（選ぶと貼り付け）") : target.Target)))
+                    + (target.RunAsAdmin ? L.T("\n（管理者として実行）") : "");
             }
 
             var label = new TextBlock
@@ -1191,7 +1192,7 @@ public partial class OrbitWindow : Window
             var shell = CreateShell(CategoryRadius);
             bool innerRunning = !isGroup && _running.IsRunning(resolved!);
             shell.Child = WithRunningDot(new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { iconElement, label } }, innerRunning, 2);
-            shell.ToolTip = isGroup ? $"{name}（グループ）" : $"{name}\n{resolved!.Target}";
+            shell.ToolTip = isGroup ? L.F("{0}（グループ）", name) : $"{name}\n{resolved!.Target}";
 
             var node = new ItemNode
             {
@@ -1725,7 +1726,7 @@ public partial class OrbitWindow : Window
         if (_launching) return;
         if (!TrySetClipboard(item.Target))
         {
-            ShowMessage("クリップボードに入れられませんでした（ほかのアプリが使用中の可能性があります）。もう一度試してください。");
+            ShowMessage(L.T("クリップボードに入れられませんでした（ほかのアプリが使用中の可能性があります）。もう一度試してください。"));
             return;
         }
         if (_getSettings().HistoryEnabled && !FolderBrowser.IsVirtual(item)) _history.Record(item.Id);
@@ -1735,7 +1736,7 @@ public partial class OrbitWindow : Window
         CloseMenu();
         if (!canPaste)
         {
-            _notify($"「{item.Name}」をコピーしました。貼り付けたい場所で Ctrl+V を押してください。");
+            _notify(L.F("「{0}」をコピーしました。貼り付けたい場所で Ctrl+V を押してください。", item.Name));
             return;
         }
         // メニューが隠れてから、元のアプリを前面に戻して貼り付ける
@@ -1744,7 +1745,7 @@ public partial class OrbitWindow : Window
         await Task.Delay(120);
         if (NativeMethods.GetForegroundWindow() != target)
         {
-            _notify($"「{item.Name}」をコピーしました（元のアプリに戻れなかったため、Ctrl+V で貼り付けてください）。");
+            _notify(L.F("「{0}」をコピーしました（元のアプリに戻れなかったため、Ctrl+V で貼り付けてください）。", item.Name));
             return;
         }
         NativeMethods.SendCtrlV();
@@ -1846,9 +1847,9 @@ public partial class OrbitWindow : Window
             {
                 if (effect != null) CancelLaunchEffect();
                 var message = results.Count == 1
-                    ? failed[0].Result.Error ?? "起動に失敗しました"
-                    : $"{results.Count} 件中 {results.Count - failed.Count} 件を起動しました。起動できなかった項目: " +
-                      string.Join("、", failed.Select(f => f.Item.Name)) + $"（{failed[0].Result.Error}）";
+                    ? failed[0].Result.Error ?? L.T("起動に失敗しました")
+                    : L.F("{0} 件中 {1} 件を起動しました。起動できなかった項目: ", results.Count, results.Count - failed.Count) +
+                      string.Join("、", failed.Select(f => f.Item.Name)) + L.F("（{0}）", failed[0].Result.Error);
                 if (IsOpen && IsActive)
                 {
                     ShowMessage(message);
@@ -1896,16 +1897,16 @@ public partial class OrbitWindow : Window
         var items = GroupLaunchables(group);
         if (items.Count == 0)
         {
-            ShowMessage($"「{group.Name}」には、まとめて起動できる項目がありません。", isError: false);
+            ShowMessage(L.F("「{0}」には、まとめて起動できる項目がありません。", group.Name), isError: false);
             return;
         }
         if (items.Count > GroupLaunchConfirmCount)
         {
-            var answer = WithDialog(() => MessageBox.Show(this, $"「{group.Name}」の {items.Count} 件をまとめて起動しますか？",
-                "まとめて起動", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.Yes));
+            var answer = WithDialog(() => MessageBox.Show(this, L.F("「{0}」の {1} 件をまとめて起動しますか？", group.Name, items.Count),
+                L.T("まとめて起動"), MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.Yes));
             if (answer != MessageBoxResult.Yes) return;
         }
-        RunItems(items, source, $"「{group.Name}」の {items.Count} 件を起動しています…");
+        RunItems(items, source, L.F("「{0}」の {1} 件を起動しています…", group.Name, items.Count));
     }
 
     private static bool ShiftDown => Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
@@ -1917,7 +1918,7 @@ public partial class OrbitWindow : Window
         timer.Tick += (_, _) =>
         {
             timer.Stop();
-            ShowMessage(text ?? "確認しています…", isError: false);
+            ShowMessage(text ?? L.T("確認しています…"), isError: false);
         };
         timer.Start();
         return timer;
@@ -2377,7 +2378,7 @@ public partial class OrbitWindow : Window
             if (items.TryGetValue(entry.ItemId, out var item) && categories.ContainsKey(item.CategoryId))
                 list.Add(new RecentItem(item, ItemTree.LocationLabel(settings, item), entry.LaunchedAt));
             else if (apps.TryGetValue(entry.ItemId, out var app))
-                list.Add(new RecentItem(app.ToItem(), "スタートメニューのアプリ", entry.LaunchedAt));
+                list.Add(new RecentItem(app.ToItem(), L.T("スタートメニューのアプリ"), entry.LaunchedAt));
             else continue;
             if (list.Count >= MaxRecentShown) break;
         }
@@ -2459,48 +2460,48 @@ public partial class OrbitWindow : Window
             {
                 // フォルダの中身は登録項目ではないので、編集・削除・リンクはできない
                 ShowContextMenu(
-                    ("\uE768", it.Type == ItemType.Folder ? "エクスプローラーで開く" : "開く", () => RunItem(it, node.Shell), true),
-                    ("\uE838", "対象の場所を開く", () => OpenLocation(it), !FolderBrowser.IsMore(it)));
+                    ("\uE768", it.Type == ItemType.Folder ? L.T("エクスプローラーで開く") : L.T("開く"), () => RunItem(it, node.Shell), true),
+                    ("\uE838", L.T("対象の場所を開く"), () => OpenLocation(it), !FolderBrowser.IsMore(it)));
                 return;
             }
             if (node.IsGroup)
             {
                 ShowContextMenu(
-                    ("\uE768", "まとめて起動（Shift+クリック）", () => LaunchGroup(it, node.Shell), GroupLaunchables(it).Count > 0),
-                    ("\uE8E5", "開く", () => OpenGroupNode(node), true),
-                    ("\uE70F", "グループを編集...", () => EditGroup(it), true),
+                    ("\uE768", L.T("まとめて起動（Shift+クリック）"), () => LaunchGroup(it, node.Shell), GroupLaunchables(it).Count > 0),
+                    ("\uE8E5", L.T("開く"), () => OpenGroupNode(node), true),
+                    ("\uE70F", L.T("グループを編集..."), () => EditGroup(it), true),
                     null,
-                    ("\uE74D", "グループを削除...", () => DeleteItem(it), true));
+                    ("\uE74D", L.T("グループを削除..."), () => DeleteItem(it), true));
             }
             else if (node.Resolved!.Type == ItemType.Text)
             {
                 var text = node.Resolved!;
                 bool isLink = it.Type == ItemType.Link;
                 ShowContextMenu(
-                    ("\uE77F", "貼り付け", () => PasteText(text, copyOnly: false), true),
-                    ("\uE8C8", "コピーだけ", () => PasteText(text, copyOnly: true), true),
-                    ("\uE70F", isLink ? "リンク元を編集..." : "編集...", () => EditItem(text), true),
-                    ("\uE71B", "ほかの場所にリンク...", () => LinkElsewhere(text), true),
+                    ("\uE77F", L.T("貼り付け"), () => PasteText(text, copyOnly: false), true),
+                    ("\uE8C8", L.T("コピーだけ"), () => PasteText(text, copyOnly: true), true),
+                    ("\uE70F", isLink ? L.T("リンク元を編集...") : L.T("編集..."), () => EditItem(text), true),
+                    ("\uE71B", L.T("ほかの場所にリンク..."), () => LinkElsewhere(text), true),
                     null,
                     isLink
-                        ? ("\uE711", "リンクを外す", () => DeleteItem(it), true)
-                        : ("\uE74D", "削除...", () => DeleteItem(it), true));
+                        ? ("\uE711", L.T("リンクを外す"), () => DeleteItem(it), true)
+                        : ("\uE74D", L.T("削除..."), () => DeleteItem(it), true));
             }
             else
             {
                 var target = node.Resolved!;
                 bool isLink = it.Type == ItemType.Link;
                 ShowContextMenu(
-                    ("\uE768", _running.IsRunning(target) && _getSettings().SwitchToRunning ? "ウィンドウに切り替え" : "起動", () => RunItem(target, node.Shell), true),
-                    ("\uE8A7", "新しく起動", () => RunItem(target, node.Shell, forceNew: true), _running.IsRunning(target) && _getSettings().SwitchToRunning),
-                    ("\uE7EF", "管理者として実行", () => RunAsAdmin(target, node.Shell), target.Type is ItemType.App or ItemType.Command && !target.RunAsAdmin),
-                    ("\uE70F", isLink ? "リンク元を編集..." : "編集...", () => EditItem(target), true),
-                    ("\uE838", "対象の場所を開く", () => OpenLocation(target), target.Type != ItemType.Url),
-                    ("\uE71B", "ほかの場所にリンク...", () => LinkElsewhere(target), true),
+                    ("\uE768", _running.IsRunning(target) && _getSettings().SwitchToRunning ? L.T("ウィンドウに切り替え") : L.T("起動"), () => RunItem(target, node.Shell), true),
+                    ("\uE8A7", L.T("新しく起動"), () => RunItem(target, node.Shell, forceNew: true), _running.IsRunning(target) && _getSettings().SwitchToRunning),
+                    ("\uE7EF", L.T("管理者として実行"), () => RunAsAdmin(target, node.Shell), target.Type is ItemType.App or ItemType.Command && !target.RunAsAdmin),
+                    ("\uE70F", isLink ? L.T("リンク元を編集...") : L.T("編集..."), () => EditItem(target), true),
+                    ("\uE838", L.T("対象の場所を開く"), () => OpenLocation(target), target.Type != ItemType.Url),
+                    ("\uE71B", L.T("ほかの場所にリンク..."), () => LinkElsewhere(target), true),
                     null,
                     isLink
-                        ? ("\uE711", "リンクを外す", () => DeleteItem(it), true)
-                        : ("\uE74D", "削除...", () => DeleteItem(it), true));
+                        ? ("\uE711", L.T("リンクを外す"), () => DeleteItem(it), true)
+                        : ("\uE74D", L.T("削除..."), () => DeleteItem(it), true));
             }
             return;
         }
@@ -2510,11 +2511,11 @@ public partial class OrbitWindow : Window
         {
             var c = cat.Category;
             ShowContextMenu(
-                ("\uE710", $"「{c.Name}」に項目を追加...", () => AddItem(c.Id, null), true),
-                ("\uE8F4", "グループを追加...", () => AddGroup(c.Id, null), true),
-                ("\uE70F", "カテゴリを編集...", () => EditCategory(c, cat.Slot), true),
+                ("\uE710", L.F("「{0}」に項目を追加...", c.Name), () => AddItem(c.Id, null), true),
+                ("\uE8F4", L.T("グループを追加..."), () => AddGroup(c.Id, null), true),
+                ("\uE70F", L.T("カテゴリを編集..."), () => EditCategory(c, cat.Slot), true),
                 null,
-                ("\uE74D", "カテゴリを削除...", () => DeleteCategory(c), true));
+                ("\uE74D", L.T("カテゴリを削除..."), () => DeleteCategory(c), true));
             return;
         }
 
@@ -2522,7 +2523,7 @@ public partial class OrbitWindow : Window
         if (emptySlot != null)
         {
             int slot = emptySlot.Value;
-            ShowContextMenu(("", $"{CategoryEditDialog.DirectionNames[slot]}にカテゴリを追加...", () => EditCategory(null, slot), true));
+            ShowContextMenu(("", L.F("{0}にカテゴリを追加...", CategoryEditDialog.DirectionNames[slot]), () => EditCategory(null, slot), true));
             return;
         }
 
@@ -2530,7 +2531,7 @@ public partial class OrbitWindow : Window
         double r = Math.Sqrt(dx * dx + dy * dy);
         if (_selected != null && r > InnerRadius + CategoryRadius + 8 && r <= DiscRadiusFull && InFolder)
         {
-            ShowContextMenu(("\uE713", "設定を開く...", OpenSettingsFromMenu, true));
+            ShowContextMenu(("\uE713", L.T("設定を開く..."), OpenSettingsFromMenu, true));
             return;
         }
         if (_selected != null && r > InnerRadius + CategoryRadius + 8 && r <= DiscRadiusFull)
@@ -2539,15 +2540,15 @@ public partial class OrbitWindow : Window
             var g = CurrentGroupId;
             var where = ContainerLabel(_getSettings(), c.Id, g);
             ShowContextMenu(
-                ("\uE710", $"「{where}」に項目を追加...", () => AddItem(c.Id, g), true),
-                ("\uE8F4", "グループを追加...", () => AddGroup(c.Id, g), true),
-                ("\uE71B", "リンクを追加...", () => AddLinkHere(c.Id, g), true),
+                ("\uE710", L.F("「{0}」に項目を追加...", where), () => AddItem(c.Id, g), true),
+                ("\uE8F4", L.T("グループを追加..."), () => AddGroup(c.Id, g), true),
+                ("\uE71B", L.T("リンクを追加..."), () => AddLinkHere(c.Id, g), true),
                 null,
-                ("\uE713", "設定を開く...", OpenSettingsFromMenu, true));
+                ("\uE713", L.T("設定を開く..."), OpenSettingsFromMenu, true));
             return;
         }
 
-        ShowContextMenu(("", "設定を開く...", OpenSettingsFromMenu, true));
+        ShowContextMenu(("", L.T("設定を開く..."), OpenSettingsFromMenu, true));
     }
 
     /// <summary>右クリックメニューを表示する。null は区切り線。</summary>
@@ -2634,7 +2635,7 @@ public partial class OrbitWindow : Window
     private bool EnsureEditable()
     {
         if (_canEdit()) return true;
-        ShowMessage("設定画面を開いている間は、メニューからは編集できません。");
+        ShowMessage(L.T("設定画面を開いている間は、メニューからは編集できません。"));
         return false;
     }
 
@@ -2712,12 +2713,12 @@ public partial class OrbitWindow : Window
         if (item == null) return;
         if (CatalogApp.IsCatalogItem(item))
             ShowContextMenu(
-                ("\uE768", "起動", () => RunItem(item), true),
-                ("\uE710", "リングに登録...", () => RegisterApp(item), true));
+                ("\uE768", L.T("起動"), () => RunItem(item), true),
+                ("\uE710", L.T("リングに登録..."), () => RegisterApp(item), true));
         else
             ShowContextMenu(
-                ("\uE768", "起動", () => RunItem(item), true),
-                ("\uE70F", "編集...", () => EditItem(item), true));
+                ("\uE768", L.T("起動"), () => RunItem(item), true),
+                ("\uE70F", L.T("編集..."), () => EditItem(item), true));
     }
 
     /// <summary>スタートメニューのアプリを、入力済みの追加画面から登録する。</summary>
@@ -2728,7 +2729,7 @@ public partial class OrbitWindow : Window
         var first = settings.Categories.OrderBy(c => c.Slot).FirstOrDefault();
         if (first == null)
         {
-            ShowMessage("先にカテゴリを作ってください（ホームで空いている方向を右クリック）。", isError: false);
+            ShowMessage(L.T("先にカテゴリを作ってください（ホームで空いている方向を右クリック）。"), isError: false);
             return;
         }
         var template = new LaunchItem { Id = "", Name = app.Name, Type = ItemType.App, Target = app.Target };
@@ -2744,7 +2745,7 @@ public partial class OrbitWindow : Window
         }, null);
         if (saved)
         {
-            ShowMessage($"「{item.Name}」を「{ContainerLabel(_getSettings(), item.CategoryId, item.ParentId)}」に登録しました。", isError: false);
+            ShowMessage(L.F("「{0}」を「{1}」に登録しました。", item.Name, ContainerLabel(_getSettings(), item.CategoryId, item.ParentId)), isError: false);
             _search.RefreshResults();
         }
     }
@@ -2789,18 +2790,18 @@ public partial class OrbitWindow : Window
         string title, message;
         if (item.Type == ItemType.Link)
         {
-            title = "リンクを外す";
-            message = "このリンクを外しますか？\n（リンク元の項目はそのまま残ります）";
+            title = L.T("リンクを外す");
+            message = L.T("このリンクを外しますか？\n（リンク元の項目はそのまま残ります）");
         }
         else
         {
             var (contents, links) = ItemTree.CountDeletion(_getSettings(), item);
             bool isGroup = item.Type == ItemType.Group;
-            title = isGroup ? "グループの削除" : "項目の削除";
-            message = (isGroup ? $"グループ「{item.Name}」" : $"「{item.Name}」") + "を削除しますか？";
-            if (contents > 0) message += $"\n中の項目 {contents} 件も削除されます。";
-            if (links > 0) message += $"\nほかの場所にあるリンク {links} 件も削除されます。";
-            message += "\n（登録先のファイルやフォルダ自体は削除されません）";
+            title = isGroup ? L.T("グループの削除") : L.T("項目の削除");
+            message = isGroup ? L.F("グループ「{0}」を削除しますか？", item.Name) : L.F("「{0}」を削除しますか？", item.Name);
+            if (contents > 0) message += L.F("\n中の項目 {0} 件も削除されます。", contents);
+            if (links > 0) message += L.F("\nほかの場所にあるリンク {0} 件も削除されます。", links);
+            message += L.T("\n（登録先のファイルやフォルダ自体は削除されません）");
         }
         var answer = WithDialog(() => MessageBox.Show(this, message, title,
             MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No));
@@ -2822,7 +2823,7 @@ public partial class OrbitWindow : Window
             return;
         }
         var location = ContainerLabel(_getSettings(), categoryId, groupId);
-        var dlg = new CategoryEditDialog("グループの追加", location, null, null) { Owner = this };
+        var dlg = new CategoryEditDialog(L.T("グループの追加"), location, null, null) { Owner = this };
         if (WithDialog(() => dlg.ShowDialog()) != true) return;
 
         ApplyEditHere(s => s.Items.Add(new LaunchItem
@@ -2842,7 +2843,7 @@ public partial class OrbitWindow : Window
         if (!EnsureEditable()) return;
         var settings = _getSettings();
         var location = ContainerLabel(settings, group.CategoryId, group.ParentId);
-        var dlg = new CategoryEditDialog("グループの編集", location, group.Name, group.Icon ?? ItemTree.GroupGlyph) { Owner = this };
+        var dlg = new CategoryEditDialog(L.T("グループの編集"), location, group.Name, group.Icon ?? ItemTree.GroupGlyph) { Owner = this };
         if (WithDialog(() => dlg.ShowDialog()) != true) return;
 
         ApplyEditHere(s =>
@@ -2864,8 +2865,8 @@ public partial class OrbitWindow : Window
             .Select(i => new PickEntry(i.Name, ItemTree.LocationLabel(settings, i), i.Id))
             .OrderBy(e => e.SubText).ThenBy(e => e.Text)
             .ToList();
-        var dlg = new PickDialog("リンクを追加",
-            $"「{ContainerLabel(settings, categoryId, groupId)}」に置く項目を選んでください。", entries) { Owner = this };
+        var dlg = new PickDialog(L.T("リンクを追加"),
+            L.F("「{0}」に置く項目を選んでください。", ContainerLabel(settings, categoryId, groupId)), entries) { Owner = this };
         if (WithDialog(() => dlg.ShowDialog()) != true || dlg.SelectedTag is not string targetId) return;
         CreateLink(targetId, categoryId, groupId);
     }
@@ -2875,9 +2876,9 @@ public partial class OrbitWindow : Window
     {
         if (!EnsureEditable()) return;
         var entries = ItemTree.Containers(_getSettings())
-            .Select(c => new PickEntry(c.Label, c.GroupId == null ? "カテゴリ" : "グループ", c))
+            .Select(c => new PickEntry(c.Label, c.GroupId == null ? L.T("カテゴリ") : L.T("グループ"), c))
             .ToList();
-        var dlg = new PickDialog("ほかの場所にリンク", $"「{target.Name}」を置く場所を選んでください。", entries) { Owner = this };
+        var dlg = new PickDialog(L.T("ほかの場所にリンク"), L.F("「{0}」を置く場所を選んでください。", target.Name), entries) { Owner = this };
         if (WithDialog(() => dlg.ShowDialog()) != true || dlg.SelectedTag is not Container c) return;
         CreateLink(target.Id, c.CategoryId, c.GroupId);
     }
@@ -2891,7 +2892,7 @@ public partial class OrbitWindow : Window
             .Any(i => i.Id == targetId || (i.Type == ItemType.Link && i.LinkTargetId == targetId));
         if (exists)
         {
-            ShowMessage($"「{ContainerLabel(settings, categoryId, groupId)}」には、すでに「{target.Name}」があります。", isError: false);
+            ShowMessage(L.F("「{0}」には、すでに「{1}」があります。", ContainerLabel(settings, categoryId, groupId), target.Name), isError: false);
             return;
         }
         bool saved = ApplyEditHere(s => s.Items.Add(new LaunchItem
@@ -2904,7 +2905,7 @@ public partial class OrbitWindow : Window
             Name = target.Name,
             Order = ItemTree.NextOrder(s, categoryId, groupId),
         }));
-        if (saved) ShowMessage($"「{target.Name}」を「{ContainerLabel(_getSettings(), categoryId, groupId)}」にリンクしました。", isError: false);
+        if (saved) ShowMessage(L.F("「{0}」を「{1}」にリンクしました。", target.Name, ContainerLabel(_getSettings(), categoryId, groupId)), isError: false);
     }
 
     private void EditCategory(Category? existing, int slot)
@@ -2932,9 +2933,9 @@ public partial class OrbitWindow : Window
         if (!EnsureEditable()) return;
         int count = _getSettings().Items.Count(i => i.CategoryId == category.Id);
         var message = count > 0
-            ? $"カテゴリ「{category.Name}」を削除しますか？\n登録されている項目 {count} 件も削除されます。\n（登録先のファイルやフォルダ自体は削除されません）"
-            : $"カテゴリ「{category.Name}」を削除しますか？";
-        var answer = WithDialog(() => MessageBox.Show(this, message, "カテゴリの削除",
+            ? L.F("カテゴリ「{0}」を削除しますか？\n登録されている項目 {1} 件も削除されます。\n（登録先のファイルやフォルダ自体は削除されません）", category.Name, count)
+            : L.F("カテゴリ「{0}」を削除しますか？", category.Name);
+        var answer = WithDialog(() => MessageBox.Show(this, message, L.T("カテゴリの削除"),
             MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No));
         if (answer != MessageBoxResult.Yes) return;
 
@@ -2960,7 +2961,7 @@ public partial class OrbitWindow : Window
 
         if (path == null)
         {
-            ShowMessage($"場所が見つかりません: {target}");
+            ShowMessage(L.F("場所が見つかりません: {0}", target));
             return;
         }
         try
@@ -2974,7 +2975,7 @@ public partial class OrbitWindow : Window
         }
         catch (Exception ex)
         {
-            ShowMessage($"場所を開けませんでした: {ex.Message}");
+            ShowMessage(L.F("場所を開けませんでした: {0}", ex.Message));
         }
     }
 
@@ -3099,13 +3100,13 @@ public partial class OrbitWindow : Window
                 _hub.Background = HoverFill;
                 _hubGlyph.Text = ""; // 検索
                 _hubGlyph.Visibility = Visibility.Visible;
-                _hubTitle.Text = "検索";
+                _hubTitle.Text = L.T("検索");
                 _hubSub.Text = "";
                 return;
             }
             _hubGlyph.Visibility = Visibility.Collapsed;
             _hubTitle.Text = "Desk-Orbis";
-            _hubSub.Text = "文字入力で検索\nEnter で履歴";
+            _hubSub.Text = L.T("文字入力で検索\nEnter で履歴");
             _hub.Background = NodeFill;
             return;
         }
@@ -3117,7 +3118,7 @@ public partial class OrbitWindow : Window
             _hub.Background = HoverFill;
             _hubGlyph.Text = "\uE80F";
             _hubGlyph.Visibility = Visibility.Visible;
-            _hubTitle.Text = "ホームへ";
+            _hubTitle.Text = L.T("ホームへ");
             _hubSub.Text = "";
             return;
         }
@@ -3127,11 +3128,11 @@ public partial class OrbitWindow : Window
         _hubTitle.Text = inGroup ? (InnerSelectedNode?.DisplayName ?? _innerSelected!.Name) : _selected.Category.Name;
         string parentName = _innerPath.Count > 0 ? _innerPath[^1].Item.Name : _selected.Category.Name;
         int n = _items.Count;
-        _hubSub.Text = !OuterHasContainer ? "Enter で起動"
-            : n == 0 ? "項目がありません"
+        _hubSub.Text = !OuterHasContainer ? L.T("Enter で起動")
+            : n == 0 ? L.T("項目がありません")
             : _level == Level.Item && FocusedNode is { } focused ? focused.DisplayName
             : n > RingSlots ? $"{FocusedIndex + 1} / {n}"
-            : inGroup ? $"{parentName} の中"
+            : inGroup ? L.F("{0} の中", parentName)
             : "";
     }
 
@@ -3433,7 +3434,7 @@ public partial class OrbitWindow : Window
         if (action != null && !isCurrent)
         {
             chip.Cursor = Cursors.Hand;
-            chip.ToolTip = text.Length > 0 ? $"「{text}」へ戻る" : "ホームへ";
+            chip.ToolTip = text.Length > 0 ? L.F("「{0}」へ戻る", text) : L.T("ホームへ");
             chip.MouseEnter += (_, _) => chip.Background = HoverFill;
             chip.MouseLeave += (_, _) => chip.Background = Brushes.Transparent;
             OnClick(chip, () => { CancelHover(); action(); });

@@ -9,6 +9,7 @@ using System.Windows.Media.Animation;
 using System.Windows.Shapes;
 using DeskOrbis.Models;
 using DeskOrbis.Services;
+using DeskOrbis.Localization;
 
 namespace DeskOrbis.Views;
 
@@ -147,7 +148,7 @@ public partial class OrbitWindow
         if (_searchActive || _launching || _effectPlaying || !element.IsMouseCaptured) return false;
         if (!_canEdit())
         {
-            ShowMessage("設定画面を開いている間は、メニューからは並べ替えできません。");
+            ShowMessage(L.T("設定画面を開いている間は、メニューからは並べ替えできません。"));
             return false;
         }
 
@@ -293,7 +294,7 @@ public partial class OrbitWindow
         return new DropTarget
         {
             Kind = DropKind.CategorySlot, Slot = slot,
-            Hint = other != null ? $"「{other.Category.Name}」と入れ替え" : "この方向へ移動",
+            Hint = other != null ? L.F("「{0}」と入れ替え", other.Category.Name) : L.T("この方向へ移動"),
             RingCenter = new Point(x, y), RingRadius = CategoryRadius,
         };
     }
@@ -340,7 +341,7 @@ public partial class OrbitWindow
         return new DropTarget
         {
             Kind = DropKind.Into, CategoryId = categoryId, GroupId = groupId, PlaceName = name,
-            Hint = groupId == null ? $"カテゴリ「{name}」へ移動" : $"グループ「{name}」の中へ",
+            Hint = groupId == null ? L.F("カテゴリ「{0}」へ移動", name) : L.F("グループ「{0}」の中へ", name),
             RingCenter = center, RingRadius = radius,
         };
     }
@@ -354,7 +355,7 @@ public partial class OrbitWindow
         double radius = inner ? InnerRadius : OuterRadius;
         string? groupId = inner ? InnerContainerId : OuterContainerId;
         if (FolderBrowser.IsFolderContainer(groupId))
-            return new DropTarget { Kind = DropKind.Invalid, Hint = "フォルダの中には置けません" };
+            return new DropTarget { Kind = DropKind.Invalid, Hint = L.T("フォルダの中には置けません") };
         var catId = _selected!.Category.Id;
         int n = nodes.Count;
 
@@ -368,7 +369,7 @@ public partial class OrbitWindow
         double kp = NormalizeSigned(AngleOf(p) - anchor) / SlotAngle;
         // 9個以上のリングの継ぎ目（端と端の間）には、見えていない項目が並んでいる。ここに置くと見えない位置へ入るため置かせない
         if (n > RingSlots && (kp < RingWindow(n).KMin - 0.5 || kp > RingWindow(n).KMax + 0.5))
-            return new DropTarget { Kind = DropKind.Invalid, Hint = "ここには置けません（ホイールで回せます）" };
+            return new DropTarget { Kind = DropKind.Invalid, Hint = L.T("ここには置けません（ホイールで回せます）") };
         var visible = nodes
             .Where(x => x != src && x.Shell.IsHitTestVisible)
             .Select(x => (Node: x, K: RingOffset(x.Index, pos, n)))
@@ -403,7 +404,7 @@ public partial class OrbitWindow
         return new DropTarget
         {
             Kind = DropKind.Insert, CategoryId = catId, GroupId = groupId, AfterId = afterId, BeforeId = beforeId,
-            Hint = sameContainer ? "ここへ並べ替え" : $"「{place}」のここへ移動",
+            Hint = sameContainer ? L.T("ここへ並べ替え") : L.F("「{0}」のここへ移動", place),
             GapAngle = anchor + gapK * SlotAngle, GapRadius = radius,
             GapLength = (inner ? CategoryRadius : ItemRadius) * 2 + 16, PlaceName = place,
         };
@@ -463,7 +464,7 @@ public partial class OrbitWindow
 
         var node = d.Node!;
         string? message = target.Kind == DropKind.Into || (target.Kind == DropKind.Insert && !SameContainer(node.Item, target))
-            ? $"「{node.DisplayName}」を「{target.PlaceName}」へ移動しました。"
+            ? L.F("「{0}」を「{1}」へ移動しました。", node.DisplayName, target.PlaceName)
             : null;
         ApplyDrag(s => ItemTree.Move(s, node.Item.Id, target.CategoryId, target.GroupId, target.AfterId, target.BeforeId)?.Message,
             node.Item.Id, p, message);

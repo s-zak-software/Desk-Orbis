@@ -1,13 +1,14 @@
 using System.Windows;
 using System.Windows.Controls;
 using DeskOrbis.Models;
+using DeskOrbis.Localization;
 
 namespace DeskOrbis.Views;
 
 /// <summary>カテゴリの追加・編集ダイアログ（名前とアイコン）。</summary>
 public partial class CategoryEditDialog : Window
 {
-    public static readonly string[] DirectionNames = { "上", "右上", "右", "右下", "下", "左下", "左", "左上" };
+    public static readonly string[] DirectionNames = { L.T("上"), L.T("右上"), L.T("右"), L.T("右下"), L.T("下"), L.T("左下"), L.T("左"), L.T("左上") };
 
     private readonly ComboBox _glyphBox;
 
@@ -18,7 +19,8 @@ public partial class CategoryEditDialog : Window
     {
         InitializeComponent();
         Palette.ApplyTo(this);
-        Title = existing == null ? "カテゴリの追加" : "カテゴリの編集";
+        L.Apply(this);
+        Title = existing == null ? L.T("カテゴリの追加") : L.T("カテゴリの編集");
         DirectionText.Text = DirectionNames[slot];
         NameBox.Text = existing?.Name ?? "";
         _glyphBox = GlyphPicker.Create(existing?.Glyph ?? GlyphPresets.Default);
@@ -32,8 +34,9 @@ public partial class CategoryEditDialog : Window
     {
         InitializeComponent();
         Palette.ApplyTo(this);
+        L.Apply(this);
         Title = title;
-        DirectionLabel.Text = "場所";
+        DirectionLabel.Text = L.T("場所");
         DirectionText.Text = location;
         NameBox.Text = name ?? "";
         _glyphBox = GlyphPicker.Create(string.IsNullOrEmpty(glyph) ? ItemTree.GroupGlyph : glyph);
@@ -47,7 +50,7 @@ public partial class CategoryEditDialog : Window
         var name = NameBox.Text.Trim();
         if (name.Length == 0)
         {
-            ErrorText.Text = "名前を入力してください。";
+            ErrorText.Text = L.T("名前を入力してください。");
             ErrorText.Visibility = Visibility.Visible;
             return;
         }

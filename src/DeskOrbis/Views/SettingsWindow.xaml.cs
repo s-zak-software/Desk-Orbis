@@ -10,6 +10,7 @@ using System.Windows.Media;
 using DeskOrbis.Models;
 using DeskOrbis.Services;
 using Container = DeskOrbis.Models.Container;
+using DeskOrbis.Localization;
 
 namespace DeskOrbis.Views;
 
@@ -27,7 +28,7 @@ public sealed class ItemRow
     public string Name { get; }
     public string TypeText => ItemTypeText.Of(Item.Type);
     public string Target { get; }
-    public string StateText => Item.Enabled ? "表示" : "非表示";
+    public string StateText => Item.Enabled ? L.T("表示") : L.T("非表示");
 }
 
 /// <summary>
@@ -37,7 +38,7 @@ public sealed class ItemRow
 public partial class SettingsWindow : Window
 {
     private const int Slots = 8;
-    private static readonly string[] DirectionNames = { "上", "右上", "右", "右下", "下", "左下", "左", "左上" };
+    private static readonly string[] DirectionNames = { L.T("上"), L.T("右上"), L.T("右"), L.T("右下"), L.T("下"), L.T("左下"), L.T("左"), L.T("左上") };
     private static readonly int[] SlotPriority = { 0, 2, 4, 6, 1, 3, 5, 7 };
     private static readonly FontFamily IconFont = new("Segoe Fluent Icons, Segoe MDL2 Assets");
 
@@ -71,6 +72,7 @@ public partial class SettingsWindow : Window
     {
         InitializeComponent();
         Palette.ApplyTo(this);
+        L.Apply(this);
         _work = work;
         _apply = apply;
         _suspendHotkey = suspendHotkey;
@@ -86,13 +88,23 @@ public partial class SettingsWindow : Window
         BuildCategoryGrid();
         RefreshCategoryList();
 
+        LanguageBox.Items.Add(new ComboBoxItem
+        {
+            Content = L.F("自動（{0}）", L.All.First(l => l.Code == L.Resolve(L.Auto)).NativeName),
+            Tag = L.Auto,
+        });
+        foreach (var language in L.All)
+            LanguageBox.Items.Add(new ComboBoxItem { Content = language.NativeName, Tag = language.Code });
+        var currentLanguage = L.Normalize(work.Language) ?? L.Auto;
+        LanguageBox.SelectedItem = LanguageBox.Items.Cast<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == currentLanguage)
+                                   ?? LanguageBox.Items[0];
         HotkeyBox.Text = work.Hotkey;
         AnimationCheck.IsChecked = work.Animation;
         HoverCheck.IsChecked = work.HoverExpand;
         HoverDelaySlider.Value = Math.Clamp(work.HoverDelayMs, 0, 500);
         UpdateHoverDelayUi();
         SettingsPathText.Text = settingsPath;
-        CurrentVersionText.Text = $"今のバージョン: {UpdateChecker.CurrentText}";
+        CurrentVersionText.Text = L.F("今のバージョン: {0}", UpdateChecker.CurrentText);
         UpdateCheck.IsChecked = work.CheckForUpdates;
         UpdateCheck.Click += (_, _) => MarkDirty();
         CheckUpdateButton.IsEnabled = checkUpdates != null;
@@ -106,7 +118,7 @@ public partial class SettingsWindow : Window
         UpdateHistoryCount();
         _discDark = AppearancePresets.Normalize(work.DiscColor) ?? AppearancePresets.DefaultDiscColor;
         _discLight = AppearancePresets.Normalize(work.DiscColorLight) ?? AppearancePresets.DefaultLightDiscColor;
-        foreach (var (theme, label) in new[] { (ColorTheme.Dark, "ダーク"), (ColorTheme.Light, "ライト"), (ColorTheme.System, "Windows の設定に合わせる") })
+        foreach (var (theme, label) in new[] { (ColorTheme.Dark, L.T("ダーク")), (ColorTheme.Light, L.T("ライト")), (ColorTheme.System, L.T("Windows の設定に合わせる")) })
             ThemeBox.Items.Add(new ComboBoxItem { Content = label, Tag = theme });
         ThemeBox.SelectedItem = ThemeBox.Items.Cast<ComboBoxItem>().FirstOrDefault(i => (ColorTheme)i.Tag == work.Theme) ?? ThemeBox.Items[0];
         // 円の色は、今の配色の分から見せる
@@ -118,7 +130,7 @@ public partial class SettingsWindow : Window
         DiscOpacitySlider.Value = Math.Clamp(work.DiscOpacity, 50, 100);
         MenuScaleSlider.Value = Math.Clamp(work.MenuScale, 80, 130);
         MenuScaleText.Text = $"{(int)MenuScaleSlider.Value} %";
-        SoundThemeBox.Items.Add(new ComboBoxItem { Content = "なし（鳴らさない）", Tag = null });
+        SoundThemeBox.Items.Add(new ComboBoxItem { Content = L.T("なし（鳴らさない）"), Tag = null });
         foreach (var (theme, label) in UiSounds.Themes)
             SoundThemeBox.Items.Add(new ComboBoxItem { Content = label, Tag = theme });
         SoundThemeBox.SelectedItem = work.Sounds
@@ -135,11 +147,11 @@ public partial class SettingsWindow : Window
         StarCheck.IsChecked = work.StarEffect;
         foreach (var (effect, label) in new[]
         {
-            (LaunchEffect.None, "なし（すぐに閉じる）"),
-            (LaunchEffect.Shine, "輝く"),
-            (LaunchEffect.Supernova, "超新星（爆発）"),
-            (LaunchEffect.ShootingStar, "流れ星"),
-            (LaunchEffect.Random, "ランダム（毎回いずれか）"),
+            (LaunchEffect.None, L.T("なし（すぐに閉じる）")),
+            (LaunchEffect.Shine, L.T("輝く")),
+            (LaunchEffect.Supernova, L.T("超新星（爆発）")),
+            (LaunchEffect.ShootingStar, L.T("流れ星")),
+            (LaunchEffect.Random, L.T("ランダム（毎回いずれか）")),
         })
             LaunchEffectBox.Items.Add(new ComboBoxItem { Content = label, Tag = effect });
         LaunchEffectBox.SelectedItem = LaunchEffectBox.Items.Cast<ComboBoxItem>().FirstOrDefault(i => (LaunchEffect)i.Tag == work.LaunchEffect)
@@ -184,7 +196,7 @@ public partial class SettingsWindow : Window
     {
         if (_loading) return;
         _dirty = true;
-        StatusText.Text = "未保存の変更があります";
+        StatusText.Text = L.T("未保存の変更があります");
     }
 
     private IEnumerable<Category> ActiveCategories => _slots.Where(c => c != null).Select(c => c!);
@@ -269,16 +281,16 @@ public partial class SettingsWindow : Window
                 switch (item.Type)
                 {
                     case ItemType.Group:
-                        rows.Add(new ItemRow(item, item.Name + "  ›", $"{ItemTree.Children(view, cat.Id, item.Id).Count} 件"));
+                        rows.Add(new ItemRow(item, item.Name + "  ›", L.F("{0} 件", ItemTree.Children(view, cat.Id, item.Id).Count)));
                         break;
                     case ItemType.Link:
                         var target = ItemTree.Resolve(view, item);
                         rows.Add(target == null
-                            ? new ItemRow(item, "（リンク先がありません）", "")
-                            : new ItemRow(item, "⤷ " + target.Name, $"リンク元: {ItemTree.LocationLabel(view, target)}"));
+                            ? new ItemRow(item, L.T("（リンク先がありません）"), "")
+                            : new ItemRow(item, "⤷ " + target.Name, L.F("リンク元: {0}", ItemTree.LocationLabel(view, target))));
                         break;
                     default:
-                        rows.Add(new ItemRow(item, item.Name, item.Type == ItemType.Text ? "定型文: " + FirstLine(item.Target) : item.Target));
+                        rows.Add(new ItemRow(item, item.Name, item.Type == ItemType.Text ? L.T("定型文: ") + FirstLine(item.Target) : item.Target));
                         break;
                 }
             }
@@ -409,11 +421,11 @@ public partial class SettingsWindow : Window
         if (cat == null) return;
         if (_groupPath.Count >= ItemTree.MaxGroupDepth)
         {
-            MessageBox.Show(this, ItemTree.GroupDepthMessage, "グループの追加", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(this, ItemTree.GroupDepthMessage, L.T("グループの追加"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
-        var dlg = new CategoryEditDialog("グループの追加", CurrentLocationLabel(), null, null) { Owner = this };
+        var dlg = new CategoryEditDialog(L.T("グループの追加"), CurrentLocationLabel(), null, null) { Owner = this };
         if (dlg.ShowDialog() != true) return;
 
         var group = new LaunchItem
@@ -444,7 +456,7 @@ public partial class SettingsWindow : Window
             .Select(i => new PickEntry(i.Name, ItemTree.LocationLabel(view, i), i.Id))
             .OrderBy(x => x.SubText).ThenBy(x => x.Text)
             .ToList();
-        var dlg = new PickDialog("リンクを追加", $"「{CurrentLocationLabel()}」に置く項目を選んでください。", entries) { Owner = this };
+        var dlg = new PickDialog(L.T("リンクを追加"), L.F("「{0}」に置く項目を選んでください。", CurrentLocationLabel()), entries) { Owner = this };
         if (dlg.ShowDialog() != true || dlg.SelectedTag is not string targetId) return;
 
         var target = view.Items.First(i => i.Id == targetId);
@@ -452,7 +464,7 @@ public partial class SettingsWindow : Window
             .Any(i => i.Id == targetId || (i.Type == ItemType.Link && i.LinkTargetId == targetId));
         if (exists)
         {
-            MessageBox.Show(this, $"「{CurrentLocationLabel()}」には、すでに「{target.Name}」があります。", "リンクを追加",
+            MessageBox.Show(this, L.F("「{0}」には、すでに「{1}」があります。", CurrentLocationLabel(), target.Name), L.T("リンクを追加"),
                 MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
@@ -484,7 +496,7 @@ public partial class SettingsWindow : Window
         if (item.Type == ItemType.Group)
         {
             var location = ItemTree.Containers(view).FirstOrDefault(c => c.CategoryId == item.CategoryId && c.GroupId == item.ParentId)?.Label ?? "";
-            var gd = new CategoryEditDialog("グループの編集", location, item.Name, item.Icon ?? ItemTree.GroupGlyph) { Owner = this };
+            var gd = new CategoryEditDialog(L.T("グループの編集"), location, item.Name, item.Icon ?? ItemTree.GroupGlyph) { Owner = this };
             if (gd.ShowDialog() != true) return;
             item.Name = gd.CategoryName;
             item.Icon = gd.Glyph;
@@ -497,8 +509,8 @@ public partial class SettingsWindow : Window
         if (original == null) return;
         if (!ActiveCategories.Any(c => c.Id == original.CategoryId))
         {
-            MessageBox.Show(this, "リンク元の項目は、削除するカテゴリにあります。カテゴリタブで名前を入れ直すと元に戻せます。",
-                "項目の編集", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(this, L.T("リンク元の項目は、削除するカテゴリにあります。カテゴリタブで名前を入れ直すと元に戻せます。"),
+                L.T("項目の編集"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
@@ -510,7 +522,7 @@ public partial class SettingsWindow : Window
         {
             if (ItemTree.CheckMove(view, original, edited.CategoryId, edited.ParentId) is { } moveError)
             {
-                MessageBox.Show(this, moveError.Message, "項目の編集", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(this, moveError.Message, L.T("項目の編集"), MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
             edited.Order = ItemTree.NextOrder(view, edited.CategoryId, edited.ParentId);
@@ -534,18 +546,18 @@ public partial class SettingsWindow : Window
         string title, message;
         if (item.Type == ItemType.Link)
         {
-            title = "リンクを外す";
-            message = "このリンクを外しますか？\n（リンク元の項目はそのまま残ります）";
+            title = L.T("リンクを外す");
+            message = L.T("このリンクを外しますか？\n（リンク元の項目はそのまま残ります）");
         }
         else
         {
             var (contents, links) = ItemTree.CountDeletion(View, item);
             bool isGroup = item.Type == ItemType.Group;
-            title = isGroup ? "グループの削除" : "項目の削除";
-            message = (isGroup ? $"グループ「{item.Name}」" : $"「{item.Name}」") + "を削除しますか？";
-            if (contents > 0) message += $"\n中の項目 {contents} 件も削除されます。";
-            if (links > 0) message += $"\nほかの場所にあるリンク {links} 件も削除されます。";
-            message += "\n（登録先のファイルやフォルダ自体は削除されません）";
+            title = isGroup ? L.T("グループの削除") : L.T("項目の削除");
+            message = isGroup ? L.F("グループ「{0}」を削除しますか？", item.Name) : L.F("「{0}」を削除しますか？", item.Name);
+            if (contents > 0) message += L.F("\n中の項目 {0} 件も削除されます。", contents);
+            if (links > 0) message += L.F("\nほかの場所にあるリンク {0} 件も削除されます。", links);
+            message += L.T("\n（登録先のファイルやフォルダ自体は削除されません）");
         }
         var answer = MessageBox.Show(this, message, title, MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
         if (answer != MessageBoxResult.Yes) return;
@@ -650,11 +662,11 @@ public partial class SettingsWindow : Window
             CategoryGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
 
         CategoryGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        AddCell(new TextBlock { Text = "方向", Opacity = 0.6, Margin = new Thickness(2, 0, 0, 6) }, 0, 0);
-        AddCell(new TextBlock { Text = "アイコン", Opacity = 0.6, Margin = new Thickness(0, 0, 0, 6) }, 0, 1);
-        AddCell(new TextBlock { Text = "名前（空欄で空き）", Opacity = 0.6, Margin = new Thickness(12, 0, 0, 6) }, 0, 2);
-        AddCell(new TextBlock { Text = "項目数", Opacity = 0.6, Margin = new Thickness(12, 0, 0, 6) }, 0, 3);
-        AddCell(new TextBlock { Text = "入れ替え", Opacity = 0.6, Margin = new Thickness(12, 0, 0, 6) }, 0, 4);
+        AddCell(new TextBlock { Text = L.T("方向"), Opacity = 0.6, Margin = new Thickness(2, 0, 0, 6) }, 0, 0);
+        AddCell(new TextBlock { Text = L.T("アイコン"), Opacity = 0.6, Margin = new Thickness(0, 0, 0, 6) }, 0, 1);
+        AddCell(new TextBlock { Text = L.T("名前（空欄で空き）"), Opacity = 0.6, Margin = new Thickness(12, 0, 0, 6) }, 0, 2);
+        AddCell(new TextBlock { Text = L.T("項目数"), Opacity = 0.6, Margin = new Thickness(12, 0, 0, 6) }, 0, 3);
+        AddCell(new TextBlock { Text = L.T("入れ替え"), Opacity = 0.6, Margin = new Thickness(12, 0, 0, 6) }, 0, 4);
 
         for (int slot = 0; slot < Slots; slot++)
         {
@@ -696,8 +708,8 @@ public partial class SettingsWindow : Window
             AddCell(count, row, 3);
 
             var swap = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(12, 4, 0, 4) };
-            swap.Children.Add(IconButton("", "前の方向（反時計回り）と入れ替え", () => SwapSlots(s, (s + Slots - 1) % Slots)));
-            swap.Children.Add(IconButton("", "次の方向（時計回り）と入れ替え", () => SwapSlots(s, (s + 1) % Slots)));
+            swap.Children.Add(IconButton("", L.T("前の方向（反時計回り）と入れ替え"), () => SwapSlots(s, (s + Slots - 1) % Slots)));
+            swap.Children.Add(IconButton("", L.T("次の方向（時計回り）と入れ替え"), () => SwapSlots(s, (s + 1) % Slots)));
             AddCell(swap, row, 4);
         }
 
@@ -765,8 +777,8 @@ public partial class SettingsWindow : Window
         var cat = _slots[slot] ?? _removed[slot];
         int n = cat == null ? 0 : _work.Items.Count(i => i.CategoryId == cat.Id);
         _countTexts[slot].Text = _slots[slot] == null
-            ? (n > 0 ? $"{n} 件（削除）" : "—")
-            : $"{n} 件";
+            ? (n > 0 ? L.F("{0} 件（削除）", n) : "—")
+            : L.F("{0} 件", n);
         _countTexts[slot].Foreground = _slots[slot] == null && n > 0
             ? Palette.DialogError
             : DefaultTextBrush();
@@ -795,13 +807,13 @@ public partial class SettingsWindow : Window
     {
         _suspendHotkey();
         HotkeyMessage.Foreground = DefaultTextBrush();
-        HotkeyMessage.Text = "キーを押してください（Esc で入力を終了）";
+        HotkeyMessage.Text = L.T("キーを押してください（Esc で入力を終了）");
     }
 
     private void HotkeyBox_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
         _resumeHotkey();
-        if (HotkeyMessage.Text.StartsWith("キーを押して", StringComparison.Ordinal)) HotkeyMessage.Text = "";
+        if (HotkeyMessage.Text.StartsWith(L.T("キーを押して"), StringComparison.Ordinal)) HotkeyMessage.Text = "";
     }
 
     private void HotkeyBox_PreviewKeyDown(object sender, KeyEventArgs e)
@@ -825,7 +837,7 @@ public partial class SettingsWindow : Window
         if (key is Key.ImeProcessed or Key.DeadCharProcessed or Key.ImeConvert or Key.ImeNonConvert
             or Key.KanaMode or Key.KanjiMode or Key.ImeModeChange or Key.OemAuto or Key.OemEnlw or Key.OemCopy)
         {
-            ShowHotkeyError("日本語入力の切り替えに使うキーは、ホットキーにできません。");
+            ShowHotkeyError(L.T("日本語入力の切り替えに使うキーは、ホットキーにできません。"));
             return;
         }
         if (key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LeftShift
@@ -835,7 +847,7 @@ public partial class SettingsWindow : Window
         var mods = Keyboard.Modifiers;
         if (mods == ModifierKeys.None && !IsStandaloneKey(key))
         {
-            ShowHotkeyError("文字キーなどは単独では使えません。Ctrl・Alt・Shift・Win のいずれかと組み合わせてください（F1〜F24、Pause などは単独でも可）。");
+            ShowHotkeyError(L.T("文字キーなどは単独では使えません。Ctrl・Alt・Shift・Win のいずれかと組み合わせてください（F1〜F24、Pause などは単独でも可）。"));
             return;
         }
 
@@ -849,13 +861,13 @@ public partial class SettingsWindow : Window
 
         if (!HotkeyGesture.TryParse(text, out var gesture))
         {
-            ShowHotkeyError($"{text} はホットキーとして使えません。");
+            ShowHotkeyError(L.F("{0} はホットキーとして使えません。", text));
             return;
         }
 
         HotkeyBox.Text = gesture.Text;
         HotkeyMessage.Foreground = DefaultTextBrush();
-        HotkeyMessage.Text = $"{gesture.Text} に設定します（保存で反映）";
+        HotkeyMessage.Text = L.F("{0} に設定します（保存で反映）", gesture.Text);
         MarkDirty();
     }
 
@@ -906,6 +918,12 @@ public partial class SettingsWindow : Window
         }
     }
 
+    private void LanguageBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        MarkDirty();
+        e.Handled = true; // タブの切り替えとして扱われないように
+    }
+
     private void LaunchEffectBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         MarkDirty();
@@ -931,25 +949,25 @@ public partial class SettingsWindow : Window
         CheckUpdateButton.IsEnabled = false;
         OpenUpdatePageButton.Visibility = Visibility.Collapsed;
         UpdateResultText.Foreground = DefaultTextBrush();
-        UpdateResultText.Text = "確認しています...";
+        UpdateResultText.Text = L.T("確認しています...");
         var result = await _checkUpdates();
         CheckUpdateButton.IsEnabled = true;
         _updatePage = result.PageUrl;
         switch (result.Status)
         {
             case UpdateStatus.Available:
-                UpdateResultText.Text = $"新しいバージョン {result.LatestVersion} があります。";
+                UpdateResultText.Text = L.F("新しいバージョン {0} があります。", result.LatestVersion);
                 OpenUpdatePageButton.Visibility = Visibility.Visible;
                 break;
             case UpdateStatus.UpToDate:
-                UpdateResultText.Text = "最新のバージョンです。";
+                UpdateResultText.Text = L.T("最新のバージョンです。");
                 break;
             case UpdateStatus.NoRelease:
-                UpdateResultText.Text = "公開されているバージョンはまだありません。";
+                UpdateResultText.Text = L.T("公開されているバージョンはまだありません。");
                 break;
             default:
                 UpdateResultText.Foreground = Palette.DialogError;
-                UpdateResultText.Text = $"確認できませんでした（{result.Error}）。インターネットにつながっているか確かめてください。";
+                UpdateResultText.Text = L.F("確認できませんでした（{0}）。インターネットにつながっているか確かめてください。", result.Error);
                 break;
         }
     }
@@ -1037,7 +1055,7 @@ public partial class SettingsWindow : Window
     {
         var normalized = AppearancePresets.Normalize(DiscColorBox.Text);
         DiscOpacityText.Text = $"{(int)DiscOpacitySlider.Value} %";
-        DiscColorError.Text = normalized == null ? "#RRGGBB の形式で入力してください" : "";
+        DiscColorError.Text = normalized == null ? L.T("#RRGGBB の形式で入力してください") : "";
         if (normalized != null && AppearancePresets.TryParseRgb(normalized, out var r, out var g, out var b))
             DiscColorPreview.Background = new SolidColorBrush(Color.FromArgb((byte)Math.Round(DiscOpacitySlider.Value * 2.55), r, g, b));
         foreach (var s in _discSwatches)
@@ -1098,7 +1116,7 @@ public partial class SettingsWindow : Window
     private void UpdateHistoryCount()
     {
         int n = _history.Entries.Count;
-        HistoryCountText.Text = n == 0 ? "履歴はありません" : $"{n} 件";
+        HistoryCountText.Text = n == 0 ? L.T("履歴はありません") : L.F("{0} 件", n);
         ClearHistoryButton.IsEnabled = n > 0;
     }
 
@@ -1109,7 +1127,7 @@ public partial class SettingsWindow : Window
 
     private void ClearHistory_Click(object sender, RoutedEventArgs e)
     {
-        var answer = MessageBox.Show(this, "起動の履歴をすべて消去しますか？\n（登録した項目は消えません）", "履歴の消去",
+        var answer = MessageBox.Show(this, L.T("起動の履歴をすべて消去しますか？\n（登録した項目は消えません）"), L.T("履歴の消去"),
             MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
         if (answer != MessageBoxResult.Yes) return;
         _history.Clear();
@@ -1125,14 +1143,14 @@ public partial class SettingsWindow : Window
         if (!HotkeyGesture.TryParse(HotkeyBox.Text, out _))
         {
             Tabs.SelectedIndex = 2;
-            ShowHotkeyError("ホットキーを設定してください。");
+            ShowHotkeyError(L.T("ホットキーを設定してください。"));
             return;
         }
 
         if (AppearancePresets.Normalize(DiscColorBox.Text) == null)
         {
             Tabs.SelectedIndex = 3; // 見た目
-            DiscColorError.Text = "#RRGGBB の形式で入力してください";
+            DiscColorError.Text = L.T("#RRGGBB の形式で入力してください");
             return;
         }
 
@@ -1144,10 +1162,10 @@ public partial class SettingsWindow : Window
             var removedIds = orphaned.Select(i => i.Id).ToHashSet();
             int links = _work.Items.Count(i => ids.Contains(i.CategoryId) && i.Type == ItemType.Link && removedIds.Contains(i.LinkTargetId ?? ""));
             var answer = MessageBox.Show(this,
-                $"削除したカテゴリに登録されていた項目 {orphaned.Count} 件も削除されます。" +
-                (links > 0 ? $"\nほかのカテゴリにある、これらへのリンク {links} 件も削除されます。" : "") +
-                "\nよろしいですか？\n（登録先のファイルやフォルダ自体は削除されません）",
-                "カテゴリの削除", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+                L.F("削除したカテゴリに登録されていた項目 {0} 件も削除されます。", orphaned.Count) +
+                (links > 0 ? L.F("\nほかのカテゴリにある、これらへのリンク {0} 件も削除されます。", links) : "") +
+                L.T("\nよろしいですか？\n（登録先のファイルやフォルダ自体は削除されません）"),
+                L.T("カテゴリの削除"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
             if (answer != MessageBoxResult.Yes) return;
         }
 
@@ -1155,7 +1173,7 @@ public partial class SettingsWindow : Window
         var error = _apply(next);
         if (error != null)
         {
-            MessageBox.Show(this, error, "保存できませんでした", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, error, L.T("保存できませんでした"), MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
@@ -1164,7 +1182,7 @@ public partial class SettingsWindow : Window
         {
             var autoStartError = AutoStart.SetEnabled(autoStart);
             if (autoStartError != null)
-                MessageBox.Show(this, autoStartError + "\n（その他の設定は保存されました）", "Desk-Orbis 設定",
+                MessageBox.Show(this, autoStartError + L.T("\n（その他の設定は保存されました）"), L.T("Desk-Orbis 設定"),
                     MessageBoxButton.OK, MessageBoxImage.Warning);
         }
 
@@ -1202,6 +1220,7 @@ public partial class SettingsWindow : Window
         else next.Sounds = false; // 「なし」でも、前に選んでいた種類は残す
         next.SoundVolume = (int)SoundVolumeSlider.Value;
         next.CheckForUpdates = UpdateCheck.IsChecked == true;
+        if (LanguageBox.SelectedItem is ComboBoxItem { Tag: string languageCode }) next.Language = languageCode;
         next.SoundOnOpen = SoundOnOpenCheck.IsChecked == true;
         next.SoundOnRotate = SoundOnRotateCheck.IsChecked == true;
         next.SoundOnLaunch = SoundOnLaunchCheck.IsChecked == true;
@@ -1225,9 +1244,9 @@ public partial class SettingsWindow : Window
     {
         var dlg = new Microsoft.Win32.SaveFileDialog
         {
-            Title = "設定のエクスポート",
-            Filter = "Desk-Orbis の設定 (*.json)|*.json",
-            FileName = $"Desk-Orbis-設定-{DateTime.Now:yyyyMMdd}.json",
+            Title = L.T("設定のエクスポート"),
+            Filter = L.T("Desk-Orbis の設定 (*.json)|*.json"),
+            FileName = L.F("Desk-Orbis-設定-{0:yyyyMMdd}.json", DateTime.Now),
             InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
         };
         if (dlg.ShowDialog(this) != true) return;
@@ -1239,14 +1258,14 @@ public partial class SettingsWindow : Window
             int groups = settings.Items.Count(i => i.Type == ItemType.Group);
             int links = settings.Items.Count(i => i.Type == ItemType.Link);
             int items = settings.Items.Count - groups - links;
-            var note = _dirty ? "\n（未保存の変更も含めて書き出しました）" : "";
+            var note = _dirty ? L.T("\n（未保存の変更も含めて書き出しました）") : "";
             MessageBox.Show(this,
-                $"設定を書き出しました。\nカテゴリ {settings.Categories.Count}・項目 {items}・グループ {groups}・リンク {links}\n\n{dlg.FileName}{note}",
-                "設定のエクスポート", MessageBoxButton.OK, MessageBoxImage.Information);
+                L.F("設定を書き出しました。\nカテゴリ {0}・項目 {1}・グループ {2}・リンク {3}\n\n{4}{5}", settings.Categories.Count, items, groups, links, dlg.FileName, note),
+                L.T("設定のエクスポート"), MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            MessageBox.Show(this, $"書き出せませんでした: {ex.Message}", "設定のエクスポート", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, L.F("書き出せませんでした: {0}", ex.Message), L.T("設定のエクスポート"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -1255,12 +1274,12 @@ public partial class SettingsWindow : Window
     {
         var dlg = new Microsoft.Win32.OpenFileDialog
         {
-            Title = "設定のインポート",
-            Filter = "Desk-Orbis の設定 (*.json;*.bak)|*.json;*.bak|すべてのファイル|*.*",
+            Title = L.T("設定のインポート"),
+            Filter = L.T("Desk-Orbis の設定 (*.json;*.bak)|*.json;*.bak|すべてのファイル|*.*"),
             InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
         };
         if (dlg.ShowDialog(this) != true) return;
-        ImportFrom(dlg.FileName, "設定のインポート");
+        ImportFrom(dlg.FileName, L.T("設定のインポート"));
     }
 
     /// <summary>毎日の自動バックアップ（直近14日分）やインポート前の控えから、設定を戻す。</summary>
@@ -1269,14 +1288,14 @@ public partial class SettingsWindow : Window
         var backups = SettingsStore.ListBackups();
         if (backups.Count == 0)
         {
-            MessageBox.Show(this, "戻せるバックアップはまだありません。\n（設定は毎日1回、自動でバックアップされます）",
-                "バックアップから戻す", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(this, L.T("戻せるバックアップはまだありません。\n（設定は毎日1回、自動でバックアップされます）"),
+                L.T("バックアップから戻す"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         var entries = backups.Select(b => new PickEntry($"{b.At:yyyy/MM/dd HH:mm}", b.Label, b.Path)).ToList();
-        var pick = new PickDialog("バックアップから戻す", "戻すバックアップを選んでください（新しい順）。", entries) { Owner = this };
+        var pick = new PickDialog(L.T("バックアップから戻す"), L.T("戻すバックアップを選んでください（新しい順）。"), entries) { Owner = this };
         if (pick.ShowDialog() != true || pick.SelectedTag is not string path) return;
-        ImportFrom(path, "バックアップから戻す");
+        ImportFrom(path, L.T("バックアップから戻す"));
     }
 
     /// <summary>ファイルから設定を読み込み、確認してから今の設定と置き換える（インポート・バックアップから戻す）。</summary>
@@ -1285,19 +1304,19 @@ public partial class SettingsWindow : Window
         var imported = SettingsStore.Import(path, out var error);
         if (imported == null)
         {
-            MessageBox.Show(this, error ?? "読み込めませんでした。", title, MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, error ?? L.T("読み込めませんでした。"), title, MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
         int groups = imported.Items.Count(i => i.Type == ItemType.Group);
         int links = imported.Items.Count(i => i.Type == ItemType.Link);
         int items = imported.Items.Count - groups - links;
-        var confirm = $"次の内容で、今の設定を置き換えます。\n\n" +
-                      $"カテゴリ {imported.Categories.Count}・項目 {items}・グループ {groups}・リンク {links}\n" +
-                      $"ホットキー {imported.Hotkey}\n\n" +
-                      "置き換える前の設定は自動でバックアップします。" +
-                      (_dirty ? "\nこの画面の未保存の変更は破棄されます。" : "") +
-                      "\n\nよろしいですか？";
+        var confirm = L.F("次の内容で、今の設定を置き換えます。\n\n") +
+                      L.F("カテゴリ {0}・項目 {1}・グループ {2}・リンク {3}\n", imported.Categories.Count, items, groups, links) +
+                      L.F("ホットキー {0}\n\n", imported.Hotkey) +
+                      L.T("置き換える前の設定は自動でバックアップします。") +
+                      (_dirty ? L.T("\nこの画面の未保存の変更は破棄されます。") : "") +
+                      L.T("\n\nよろしいですか？");
         if (MessageBox.Show(this, confirm, title, MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No)
             != MessageBoxResult.Yes) return;
 
@@ -1310,8 +1329,8 @@ public partial class SettingsWindow : Window
 
         int missing = CountMissingTargets(imported);
         if (missing > 0)
-            message += $"\n\n対象のファイルやフォルダが見つからない項目が {missing} 件あります。" +
-                       "\n別の PC の設定の場合は、パスが違う可能性があります。項目タブで確認してください。";
+            message += L.F("\n\n対象のファイルやフォルダが見つからない項目が {0} 件あります。", missing) +
+                       L.T("\n別の PC の設定の場合は、パスが違う可能性があります。項目タブで確認してください。");
         MessageBox.Show(this, message, title, MessageBoxButton.OK, MessageBoxImage.Information);
 
         // 読み込んだ内容で設定画面を開き直す
@@ -1346,7 +1365,7 @@ public partial class SettingsWindow : Window
     {
         if (_dirty && !_closingConfirmed)
         {
-            var answer = MessageBox.Show(this, "変更を保存せずに閉じますか？", "Desk-Orbis 設定",
+            var answer = MessageBox.Show(this, L.T("変更を保存せずに閉じますか？"), L.T("Desk-Orbis 設定"),
                 MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
             if (answer != MessageBoxResult.Yes)
             {

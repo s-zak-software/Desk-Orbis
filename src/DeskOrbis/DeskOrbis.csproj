@@ -29,4 +29,8 @@
     <EmbeddedResource Include="Assets\DeskOrbis.ico" LogicalName="DeskOrbis.App.ico" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- 言語ごとの訳（日本語の文言 → その言語）。L.cs から DeskOrbis.Languages.{code}.json として読む -->
+    <EmbeddedResource Include="Localization\Languages\*.json" LogicalName="DeskOrbis.Languages.%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>
