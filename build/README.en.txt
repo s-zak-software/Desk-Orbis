@@ -91,7 +91,7 @@ Launch apps, files, folders and URLs quickly from two rings that spread out from
   Right-click the notification area icon -> "Settings..."
   * Add, edit and reorder items (you can also drag and drop files to register them)
   * Category names and icons (8 directions)
-  * Outline colors of items, groups and categories (pick from the color swatches in the edit window,
+  * Border colors of items, groups and categories (pick from the color swatches in the edit window,
     e.g. right-click in the menu -> "Edit...")
   * Language, hotkey, animation, start with Windows (General tab)
   * Appearance (Appearance tab): color theme (dark / light / follow Windows),
