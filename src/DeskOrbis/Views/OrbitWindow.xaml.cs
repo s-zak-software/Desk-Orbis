@@ -292,6 +292,7 @@ public partial class OrbitWindow : Window
         _transTween = new Tween(v => { _transProgress = v; LayoutInnerItems(); LayoutOuter(); });
         _outerRing = Ring(OuterRadius);
         InitializeComponent();
+        L.ApplyFont(this); // 日本語以外では欧文の字体を先に（パスの「\」が「¥」に見えないように）
 
         Width = WindowSize;
         Height = WindowSize;

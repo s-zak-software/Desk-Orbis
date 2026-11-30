@@ -167,9 +167,30 @@ public static class L
         Walk(root, new HashSet<DependencyObject>());
     }
 
+    /// <summary>
+    /// 画面の字体を表示の言語に合わせる。画面は日本語の字体（Yu Gothic UI）を先に指定しているが、
+    /// 日本語以外では欧文の字体を先にする（日本語の字体では「\」が「¥」に見え、中国語・韓国語は日本語の字形になるため）。
+    /// </summary>
+    public static System.Windows.Media.FontFamily? UiFont => Current switch
+    {
+        Japanese => null,
+        "zh-Hans" => new System.Windows.Media.FontFamily("Segoe UI, Microsoft YaHei UI, Microsoft YaHei"),
+        "zh-Hant" => new System.Windows.Media.FontFamily("Segoe UI, Microsoft JhengHei UI, Microsoft JhengHei"),
+        "ko" => new System.Windows.Media.FontFamily("Segoe UI, Malgun Gothic"),
+        _ => new System.Windows.Media.FontFamily("Segoe UI, Yu Gothic UI"),
+    };
+
+    /// <summary>日本語の字体を先に指定している画面・部品の字体を、表示の言語に合ったものにする。</summary>
+    public static void ApplyFont(Control control)
+    {
+        if (UiFont is { } font && control.FontFamily?.Source.StartsWith("Yu Gothic UI", StringComparison.OrdinalIgnoreCase) == true)
+            control.FontFamily = font;
+    }
+
     private static void Walk(DependencyObject node, HashSet<DependencyObject> seen)
     {
         if (!seen.Add(node)) return;
+        if (node is Control control) ApplyFont(control);
         if (node is Window w) Replace(w, Window.TitleProperty);
         if (node is TextBlock tb && tb.Inlines.Count <= 1) Replace(tb, TextBlock.TextProperty);
         if (node is ContentControl cc) Replace(cc, ContentControl.ContentProperty);
