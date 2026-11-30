@@ -33,8 +33,9 @@ Launch apps, files, folders and URLs quickly from two rings that spread out from
     * Click an item ... launch it
     * Right-click ... add, edit or delete on the spot
     * Drag ... move items and categories (press and move a little to start)
-        Drop on a ring             ... reorder to that position
-        Drop on a group / category ... move into it
+        Drop on another item       ... move to that item's place
+                                     (while dragging, the other items make room to show where it goes)
+        Drop on the center of a group / on a category ... move into it
         Drag a category to another direction ... swap directions
         Press Esc to cancel.
     * Mouse wheel ... rotate the outer ring (when there are many items)
@@ -90,6 +91,8 @@ Launch apps, files, folders and URLs quickly from two rings that spread out from
   Right-click the notification area icon -> "Settings..."
   * Add, edit and reorder items (you can also drag and drop files to register them)
   * Category names and icons (8 directions)
+  * Outline colors of items, groups and categories (pick from the color swatches in the edit window,
+    e.g. right-click in the menu -> "Edit...")
   * Language, hotkey, animation, start with Windows (General tab)
   * Appearance (Appearance tab): color theme (dark / light / follow Windows),
     disc (background) color and opacity, menu size, twinkling stars (on / off),

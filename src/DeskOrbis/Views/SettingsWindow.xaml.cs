@@ -437,6 +437,7 @@ public partial class SettingsWindow : Window
             Type = ItemType.Group,
             Name = dlg.CategoryName,
             Icon = dlg.Glyph,
+            Color = dlg.Color,
             Order = ItemTree.NextOrder(View, cat.Id, CurrentGroupId),
         };
         _work.Items.Add(group);
@@ -497,10 +498,11 @@ public partial class SettingsWindow : Window
         if (item.Type == ItemType.Group)
         {
             var location = ItemTree.Containers(view).FirstOrDefault(c => c.CategoryId == item.CategoryId && c.GroupId == item.ParentId)?.Label ?? "";
-            var gd = new CategoryEditDialog(L.T("グループの編集"), location, item.Name, item.Icon ?? ItemTree.GroupGlyph) { Owner = this };
+            var gd = new CategoryEditDialog(L.T("グループの編集"), location, item.Name, item.Icon ?? ItemTree.GroupGlyph, item.Color) { Owner = this };
             if (gd.ShowDialog() != true) return;
             item.Name = gd.CategoryName;
             item.Icon = gd.Glyph;
+            item.Color = gd.Color;
             MarkDirty();
             RefreshItems(item);
             return;
@@ -1246,7 +1248,7 @@ public partial class SettingsWindow : Window
         if (LaunchEffectBox.SelectedItem is ComboBoxItem { Tag: LaunchEffect launchEffect }) next.LaunchEffect = launchEffect;
         next.Categories = categories.OrderBy(c => c.Slot).Select(c => new Category
         {
-            Id = c.Id, Name = c.Name, Glyph = c.Glyph, Slot = c.Slot,
+            Id = c.Id, Name = c.Name, Glyph = c.Glyph, Slot = c.Slot, Color = c.Color,
         }).ToList();
         next.Items = next.Items.Where(i => ids.Contains(i.CategoryId)).ToList();
         ItemTree.Normalize(next); // 並び順の整理と、参照先が無くなったリンクの削除

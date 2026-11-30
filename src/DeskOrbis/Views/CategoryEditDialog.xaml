@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:v="clr-namespace:DeskOrbis.Views"
         Title="カテゴリの編集"
-        Width="440"
+        Width="560"
         SizeToContent="Height"
         ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner"
@@ -23,6 +23,7 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
             <TextBlock Grid.Row="0" x:Name="DirectionLabel" Text="方向" VerticalAlignment="Center" Margin="0,0,0,10" />
@@ -34,10 +35,13 @@
             <TextBlock Grid.Row="2" Text="アイコン" VerticalAlignment="Center" />
             <ContentControl Grid.Row="2" Grid.Column="1" x:Name="GlyphHost" Margin="0,0,0,10" HorizontalAlignment="Left" />
 
-            <TextBlock Grid.Row="3" Grid.ColumnSpan="2" x:Name="ErrorText" Foreground="{Binding Source={x:Static v:Palette.DialogError}}"
+            <TextBlock Grid.Row="3" Text="枠の色" VerticalAlignment="Top" Margin="0,4,0,0" />
+            <ContentControl Grid.Row="3" Grid.Column="1" x:Name="ColorHost" Margin="0,0,0,10" IsTabStop="False" />
+
+            <TextBlock Grid.Row="4" Grid.ColumnSpan="2" x:Name="ErrorText" Foreground="{Binding Source={x:Static v:Palette.DialogError}}"
                        Visibility="Collapsed" Margin="0,4,0,0" />
 
-            <StackPanel Grid.Row="4" Grid.ColumnSpan="2" Orientation="Horizontal" HorizontalAlignment="Right"
+            <StackPanel Grid.Row="5" Grid.ColumnSpan="2" Orientation="Horizontal" HorizontalAlignment="Right"
                         Margin="0,14,0,0">
                 <Button Content="OK" MinWidth="96" IsDefault="True" Click="Ok_Click"
                         Style="{DynamicResource AccentButtonStyle}" />

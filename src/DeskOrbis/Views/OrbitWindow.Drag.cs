@@ -16,8 +16,9 @@ namespace DeskOrbis.Views;
 /// <summary>
 /// マウスのドラッグで項目・カテゴリを動かす。
 /// - 押したまま少し動かすとドラッグ開始（動かさずに離せば従来どおりクリック）。
-/// - リングの上に落とす: その位置へ並べ替え（内側・外周どちらのリングへも）。
-/// - グループ・カテゴリの上に落とす: その中へ移動。
+/// - 同じリングの上: 指した位置（いちばん近い項目の場所）へ並べ替え。ドラッグ中はほかの項目がよけて、入る場所を見せる。
+/// - 別のリング（内側⇔外周）の上: その位置（項目と項目の間）へ移動。
+/// - グループの真ん中・カテゴリの上に落とす: その中へ移動（グループの縁なら、そのグループの位置への並べ替え）。
 /// - カテゴリ同士: 方向（スロット）を入れ替え。空いている方向へも移せる。
 /// </summary>
 public partial class OrbitWindow
@@ -45,6 +46,10 @@ public partial class OrbitWindow
         public double GapLength { get; init; }
         /// <summary>移動先の表示名（完了メッセージ用）。</summary>
         public string? PlaceName { get; init; }
+        /// <summary>同じリングでの並べ替え: 動かす項目の今の段数と、入る段数（見本でほかの項目をずらすため）。</summary>
+        public double? FromK { get; init; }
+        public double? ToK { get; init; }
+        public bool InnerRing { get; init; }
     }
 
     private sealed class DragState
@@ -77,6 +82,12 @@ public partial class OrbitWindow
 
     private (FrameworkElement Element, Point Start, object Node)? _press;
     private DragState? _drag;
+
+    /// <summary>グループのこの割合より内側に落とすと「中へ」、外側（縁）なら並べ替え。</summary>
+    private const double GroupIntoZone = 0.6;
+
+    /// <summary>並べ替えの見本（ほかの項目がよける動き）を少しずつ進める。</summary>
+    private System.Windows.Threading.DispatcherTimer? _dragShiftTimer;
 
     private void InitDrag()
     {
@@ -241,6 +252,81 @@ public partial class OrbitWindow
             var size = _dropHint.DesiredSize;
             Place(_dropHint, p.X - size.Width / 2, p.Y + d.GhostRadius + 8);
         }
+        SetDragPreview(t, d.Node);
+    }
+
+    /// <summary>
+    /// 並べ替えの見本: 入る段から先の項目を1つずつよけさせ、動かす項目（薄く残した元の姿）を入る段へ動かす。
+    /// 見本が無い（落とし先が別の場所・取り消し）ときは元に戻す。
+    /// </summary>
+    private void SetDragPreview(DropTarget? t, ItemNode? src)
+    {
+        foreach (var node in _items.Concat(_innerNodes)) node.DragShiftTarget = 0;
+        if (t is { FromK: double ks, ToK: double kt } && src != null)
+        {
+            var nodes = t.InnerRing ? _innerNodes : _items;
+            double pos = t.InnerRing ? _innerItemsPos : _outerPos;
+            int n = nodes.Count;
+            foreach (var node in nodes)
+            {
+                if (node == src) { node.DragShiftTarget = kt - ks; continue; }
+                double k = Math.Round(RingOffset(node.Index, pos, n));
+                if (kt > ks && k > ks && k <= kt) node.DragShiftTarget = -1;
+                else if (kt < ks && k >= kt && k < ks) node.DragShiftTarget = 1;
+            }
+        }
+        if (_items.Concat(_innerNodes).Any(x => x.DragShift != x.DragShiftTarget)) StartDragShiftAnimation();
+    }
+
+    private void StartDragShiftAnimation()
+    {
+        if (_dragShiftTimer == null)
+        {
+            _dragShiftTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(15) };
+            _dragShiftTimer.Tick += (_, _) => StepDragShift();
+        }
+        if (!AnimationEnabled)
+        {
+            foreach (var node in _items.Concat(_innerNodes)) node.DragShift = node.DragShiftTarget;
+            RelayoutRings();
+            return;
+        }
+        _dragShiftTimer.Start();
+    }
+
+    private void StepDragShift()
+    {
+        bool moving = false;
+        foreach (var node in _items.Concat(_innerNodes))
+        {
+            double diff = node.DragShiftTarget - node.DragShift;
+            if (Math.Abs(diff) < 0.01) node.DragShift = node.DragShiftTarget;
+            else { node.DragShift += diff * 0.3; moving = true; }
+        }
+        RelayoutRings();
+        if (!moving) _dragShiftTimer?.Stop();
+    }
+
+    private void RelayoutRings()
+    {
+        LayoutOuter();
+        if (InGroupMode) LayoutInnerItems();
+    }
+
+    /// <summary>見本のずれを消す（取り消し・落とせなかったとき）。</summary>
+    private void ClearDragPreview(bool animate)
+    {
+        foreach (var node in _items.Concat(_innerNodes))
+        {
+            node.DragShiftTarget = 0;
+            if (!animate) node.DragShift = 0;
+        }
+        if (animate) StartDragShiftAnimation();
+        else
+        {
+            _dragShiftTimer?.Stop();
+            RelayoutRings();
+        }
     }
 
     private void HideDragVisuals(DragState d)
@@ -259,6 +345,7 @@ public partial class OrbitWindow
         if (_drag is not { } d) return;
         _drag = null;
         HideDragVisuals(d);
+        ClearDragPreview(animate: IsVisible);
         if (d.Element.IsMouseCaptured) d.Element.ReleaseMouseCapture();
     }
 
@@ -274,6 +361,22 @@ public partial class OrbitWindow
     {
         var c = ShellCenter(shell, radius);
         return (p - c).LengthSquared <= (radius + 4) * (radius + 4);
+    }
+
+    /// <summary>グループの真ん中（「中へ」とみなす範囲）に入っているか。</summary>
+    private static bool HitCore(Point center, double radius, Point p)
+    {
+        double r = radius * GroupIntoZone;
+        return (p - center).LengthSquared <= r * r;
+    }
+
+    /// <summary>並べ替えの見本でずらす前の、リング上の本来の中心。</summary>
+    private Point HomeCenter(ItemNode node, bool inner)
+    {
+        var (x, y) = inner
+            ? Polar(InnerRadius, _groupAnchor + RingOffset(node.Index, _innerItemsPos, _innerNodes.Count) * SlotAngle)
+            : Polar(OuterRadius, OuterAnchor + RingOffset(node.Index, _outerPos, _items.Count) * SlotAngle);
+        return new Point(x, y);
     }
 
     private DropTarget? FindDropTarget(Point p)
@@ -313,15 +416,21 @@ public partial class OrbitWindow
                 return IntoTarget(src, c.Category.Id, null, c.Category.Name, ShellCenter(c.Shell, CategoryRadius), CategoryRadius);
             }
         }
+        // グループは真ん中に落としたときだけ「中へ」（縁は並べ替え。グループも並べ替えられるように）
+        // （判定は見本でずらす前の、本来の位置で行う。近づくと見本でグループがよけて、中へ落とせなくなるため）
         foreach (var n in _innerNodes)
         {
-            if (n == src || !n.IsGroup || !n.Shell.IsHitTestVisible || !Hit(n.Shell, CategoryRadius, p)) continue;
-            return IntoTarget(src, catId, n.Item.Id, n.DisplayName, ShellCenter(n.Shell, CategoryRadius), CategoryRadius);
+            if (n == src || !n.IsGroup || !n.Shell.IsHitTestVisible) continue;
+            var home = HomeCenter(n, inner: true);
+            if (!HitCore(home, CategoryRadius, p)) continue;
+            return IntoTarget(src, catId, n.Item.Id, n.DisplayName, home, CategoryRadius);
         }
         foreach (var n in _items)
         {
-            if (n == src || !n.IsGroup || !n.Shell.IsHitTestVisible || !Hit(n.Shell, ItemRadius, p)) continue;
-            return IntoTarget(src, catId, n.Item.Id, n.DisplayName, ShellCenter(n.Shell, ItemRadius), ItemRadius);
+            if (n == src || !n.IsGroup || !n.Shell.IsHitTestVisible) continue;
+            var home = HomeCenter(n, inner: false);
+            if (!HitCore(home, ItemRadius, p)) continue;
+            return IntoTarget(src, catId, n.Item.Id, n.DisplayName, home, ItemRadius);
         }
 
         double dist = DistanceFromCenter(p);
@@ -370,6 +479,8 @@ public partial class OrbitWindow
         // 9個以上のリングの継ぎ目（端と端の間）には、見えていない項目が並んでいる。ここに置くと見えない位置へ入るため置かせない
         if (n > RingSlots && (kp < RingWindow(n).KMin - 0.5 || kp > RingWindow(n).KMax + 0.5))
             return new DropTarget { Kind = DropKind.Invalid, Hint = L.T("ここには置けません（ホイールで回せます）") };
+        if (sameContainer && nodes.Contains(src))
+            return SlotTarget(src, nodes, kp, anchor, pos, radius, inner, catId, groupId);
         var visible = nodes
             .Where(x => x != src && x.Shell.IsHitTestVisible)
             .Select(x => (Node: x, K: RingOffset(x.Index, pos, n)))
@@ -410,6 +521,38 @@ public partial class OrbitWindow
         };
     }
 
+    /// <summary>
+    /// 同じリングでの並べ替え: 指した向きにいちばん近い段（項目の場所）へ入れる。その段にある項目から先は1つずつよける。
+    /// 項目の真上に落とせば、その項目のいた場所に入る（どちら側の半分を指したかで結果が変わらない）。
+    /// </summary>
+    private DropTarget? SlotTarget(ItemNode src, List<ItemNode> nodes, double kp, double anchor, double pos, double radius,
+        bool inner, string catId, string? groupId)
+    {
+        int n = nodes.Count;
+        var (kMin, kMax) = RingWindow(n);
+        double ks = Math.Round(RingOffset(src.Index, pos, n));
+        double kt = Math.Clamp(Math.Round(kp), kMin, kMax);
+        if (kt == ks) return null; // 今と同じ場所
+
+        // 動かした後の並び: 自分を除いた項目を段の順に並べ、入る位置の前後の項目を決める
+        var others = nodes.Where(x => x != src)
+            .Select(x => (Node: x, K: Math.Round(RingOffset(x.Index, pos, n))))
+            .OrderBy(t => t.K)
+            .ToList();
+        int index = others.Count(t => kt > ks ? t.K <= kt : t.K < kt);
+        string? afterId = index > 0 ? others[index - 1].Node.Item.Id : null;
+        string? beforeId = index == 0 && others.Count > 0 ? others[0].Node.Item.Id : null;
+
+        var (x, y) = Polar(radius, anchor + kt * SlotAngle);
+        return new DropTarget
+        {
+            Kind = DropKind.Insert, CategoryId = catId, GroupId = groupId, AfterId = afterId, BeforeId = beforeId,
+            Hint = L.T("ここへ並べ替え"), PlaceName = PlaceLabel(catId, groupId),
+            RingCenter = new Point(x, y), RingRadius = inner ? CategoryRadius : ItemRadius,
+            FromK = ks, ToK = kt, InnerRing = inner,
+        };
+    }
+
     /// <summary>並べ替えても順番が変わらないか（自分のすぐ前・すぐ後ろの隙間）。</summary>
     private static bool IsSamePlace(ItemNode src, List<ItemNode> nodes, string? afterId, string? beforeId)
     {
@@ -438,10 +581,10 @@ public partial class OrbitWindow
         _press = null;
         var target = FindDropTargetFor(d, p);
         HideDragVisuals(d);
-        if (target == null) return;
-        if (target.Kind == DropKind.Invalid)
+        if (target == null || target.Kind == DropKind.Invalid)
         {
-            ShowMessage(target.Hint, isError: false);
+            ClearDragPreview(animate: true);
+            if (target != null) ShowMessage(target.Hint, isError: false);
             return;
         }
 
@@ -492,10 +635,15 @@ public partial class OrbitWindow
             return;
         }
         ItemTree.Normalize(next);
-        if (PlacementKey(next) == PlacementKey(current)) return; // 何も変わらない
+        if (PlacementKey(next) == PlacementKey(current)) // 何も変わらない
+        {
+            ClearDragPreview(animate: true);
+            return;
+        }
         error = _applySettings(next);
         if (error != null)
         {
+            ClearDragPreview(animate: true);
             ShowMessage(error);
             return;
         }
@@ -520,12 +668,14 @@ public partial class OrbitWindow
         string? catId = _selected?.Category.Id;
 
         // 回転を保つための基準（動かした項目以外で、基準の向きに最も近いもの）
+        // （並べ替えの見本でずらした項目は、ずらした後の段を基準にする。落とした後の並びと見本の見た目がそろうように）
         var outerRef = _items.Where(x => x.Item.Id != movedId)
-            .Select(x => (Id: x.Item.Id, K: RingOffset(x.Index, _outerPos, _items.Count)))
+            .Select(x => (Id: x.Item.Id, K: RingOffset(x.Index, _outerPos, _items.Count) + x.DragShiftTarget))
             .OrderBy(t => Math.Abs(t.K)).Select(t => ((string Id, double K)?)t).FirstOrDefault();
         var innerRef = _innerNodes.Where(x => x.Item.Id != movedId)
-            .Select(x => (Id: x.Item.Id, K: RingOffset(x.Index, _innerItemsPos, _innerNodes.Count)))
+            .Select(x => (Id: x.Item.Id, K: RingOffset(x.Index, _innerItemsPos, _innerNodes.Count) + x.DragShiftTarget))
             .OrderBy(t => Math.Abs(t.K)).Select(t => ((string Id, double K)?)t).FirstOrDefault();
+        _dragShiftTimer?.Stop();
 
         BuildCategoryNodes(settings);
         _selected = catId == null ? null : _categories.FirstOrDefault(c => c.Category.Id == catId);

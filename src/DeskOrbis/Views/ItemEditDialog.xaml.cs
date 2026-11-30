@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using DeskOrbis.Models;
 using Microsoft.Win32;
@@ -14,6 +16,7 @@ namespace DeskOrbis.Views;
 public partial class ItemEditDialog : Window
 {
     private readonly LaunchItem? _existing;
+    private readonly ColorPicker _colorPicker;
 
     public LaunchItem Result { get; private set; } = new();
 
@@ -47,7 +50,8 @@ public partial class ItemEditDialog : Window
         TargetBox.Text = existing?.Target ?? "";
         ArgsBox.Text = existing?.Arguments ?? "";
         WorkDirBox.Text = existing?.WorkingDirectory ?? "";
-        ColorBox.Text = existing?.Color ?? "";
+        _colorPicker = new ColorPicker(existing?.Color);
+        ColorHost.Content = _colorPicker;
         EnabledCheck.IsChecked = existing?.Enabled ?? true;
         AdminCheck.IsChecked = existing?.RunAsAdmin ?? false;
         KeepOpenCheck.IsChecked = existing?.KeepWindowOpen ?? false;
@@ -125,13 +129,6 @@ public partial class ItemEditDialog : Window
         if (dlg.ShowDialog(this) == true) WorkDirBox.Text = dlg.FolderName;
     }
 
-    private void ColorBox_TextChanged(object sender, TextChangedEventArgs e)
-    {
-        ColorSwatch.Background = TryParseColor(ColorBox.Text, out var c) && c.HasValue
-            ? new SolidColorBrush(c.Value)
-            : Brushes.Transparent;
-    }
-
     private void Ok_Click(object sender, RoutedEventArgs e)
     {
         var type = SelectedType;
@@ -147,8 +144,6 @@ public partial class ItemEditDialog : Window
                  (!Uri.TryCreate(target, UriKind.Absolute, out var uri) ||
                   (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)))
             error = L.T("URL は http:// または https:// で始まる形式で入力してください。");
-        else if (!TryParseColor(ColorBox.Text, out _))
-            error = L.T("色は #RRGGBB の形式で入力してください。");
 
         if (error != null)
         {
@@ -172,27 +167,11 @@ public partial class ItemEditDialog : Window
             RunAsAdmin = (isApp || type == ItemType.Command) && AdminCheck.IsChecked == true,
             KeepWindowOpen = type == ItemType.Command && KeepOpenCheck.IsChecked == true,
             Icon = _existing?.Icon,
-            Color = ColorBox.Text.Trim().Length > 0 ? ColorBox.Text.Trim() : null,
+            Color = _colorPicker.Color,
             Order = _existing?.Order ?? 0,
             Enabled = EnabledCheck.IsChecked == true,
         };
         DialogResult = true;
     }
 
-    /// <summary>空欄は「指定なし」として成功扱い（color = null）。</summary>
-    private static bool TryParseColor(string text, out Color? color)
-    {
-        color = null;
-        var t = text.Trim();
-        if (t.Length == 0) return true;
-        try
-        {
-            color = (Color)ColorConverter.ConvertFromString(t);
-            return true;
-        }
-        catch (Exception ex) when (ex is FormatException or NotSupportedException)
-        {
-            return false;
-        }
-    }
 }

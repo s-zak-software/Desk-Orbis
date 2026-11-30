@@ -56,12 +56,8 @@
                 Click="BrowseWorkDir_Click" />
 
         <TextBlock Grid.Row="6" Text="枠の色" VerticalAlignment="Center" />
-        <StackPanel Grid.Row="6" Grid.Column="1" Orientation="Horizontal" Margin="0,0,0,10">
-            <TextBox x:Name="ColorBox" Width="120" TextChanged="ColorBox_TextChanged" />
-            <Border x:Name="ColorSwatch" Width="22" Height="22" CornerRadius="11" Margin="10,0,0,0"
-                    BorderThickness="1" BorderBrush="{Binding Source={x:Static v:Palette.DialogOutline}}" />
-            <TextBlock Text="例: #FF8A65（空欄で既定）" Opacity="0.6" VerticalAlignment="Center" Margin="10,0,0,0" />
-        </StackPanel>
+        <!-- 色の見本から選ぶ（ColorPicker。「その他の色...」で好きな色も選べる） -->
+        <ContentControl Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="2" x:Name="ColorHost" Margin="0,0,0,10" IsTabStop="False" />
 
         <StackPanel Grid.Row="7" Grid.Column="1" Grid.ColumnSpan="2">
             <CheckBox x:Name="AdminCheck" Content="管理者として実行する（起動のたびに Windows の確認が出ます）" Margin="0,0,0,6" />

@@ -169,6 +169,9 @@ public sealed class Category
 
     /// <summary>0〜7。0=12時、1=1時半 … 7=10時半。</summary>
     public int Slot { get; set; }
+
+    /// <summary>"#RRGGBB" 形式。指定時は枠線色に使う（null は既定の色）。</summary>
+    public string? Color { get; set; }
 }
 
 public enum ItemType

@@ -107,6 +107,8 @@ public partial class OrbitWindow : Window
         public required TextBlock Glyph { get; init; }
         public required TextBlock Label { get; init; }
         public NodeState? State { get; set; }
+        /// <summary>カテゴリで指定した色（無ければ null）。枠・塗りに使う。</summary>
+        public Color? Tint { get; init; }
     }
 
     private sealed class ItemNode
@@ -125,11 +127,16 @@ public partial class OrbitWindow : Window
         public required Border LabelPill { get; init; }   // フォーカス時の背景
         public required TextBlock Label { get; init; }
         public required Brush BaseStroke { get; init; }
+        /// <summary>項目・グループで指定した色（無ければ null）。枠・塗りに使う。</summary>
+        public Color? Tint { get; init; }
         public NodeState? State { get; set; }
         /// <summary>カルーセルの端でのフェード（配置で決まる）。</summary>
         public double BaseOpacity { get; set; } = 1;
         /// <summary>選んでいない項目を暗くする係数（1 = 通常）。</summary>
         public double Dim { get; set; } = 1;
+        /// <summary>ドラッグ中の並べ替えの見本: リング上でずらしている段数（表示中の値と、向かう先）。</summary>
+        public double DragShift { get; set; }
+        public double DragShiftTarget { get; set; }
     }
 
     /// <summary>回転用の簡易トゥイーン（イーズアウト）。</summary>
@@ -781,7 +788,7 @@ public partial class OrbitWindow : Window
         var shell = CreateShell(CategoryRadius);
         shell.Child = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { glyph, label } };
 
-        var node = new CategoryNode { Category = cat, Slot = slot, Shell = shell, Glyph = glyph, Label = label };
+        var node = new CategoryNode { Category = cat, Slot = slot, Shell = shell, Glyph = glyph, Label = label, Tint = ParseColor(cat.Color)?.Color };
         shell.MouseEnter += (_, _) => ApplyCategoryStyle(node);
         shell.MouseLeave += (_, _) => ApplyCategoryStyle(node);
         OnClickOrDrag(shell, () =>
@@ -970,12 +977,18 @@ public partial class OrbitWindow : Window
                     + (target.RunAsAdmin ? L.T("\n（管理者として実行）") : "");
             }
 
+            // 名前は3行まで折り返す（入りきらない分は「…」）。円の下の方では、円の縁を越えない行数にする（LayoutOuter）
             var label = new TextBlock
             {
                 Text = isGroup || IsContainerItem(item) ? name + " ›" : name,
                 FontSize = 11,
                 Foreground = TextMain,
                 MaxWidth = 104,
+                TextWrapping = TextWrapping.Wrap,
+                TextAlignment = TextAlignment.Center,
+                LineHeight = LabelLineHeight,
+                LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+                MaxHeight = LabelLineHeight * LabelMaxLines,
                 TextTrimming = TextTrimming.CharacterEllipsis,
             };
             var pill = new Border
@@ -991,7 +1004,8 @@ public partial class OrbitWindow : Window
             {
                 Item = item, Resolved = resolved, DisplayName = name, Index = _items.Count, Shell = shell, CanEnter = IsContainerItem(item),
                 LabelHost = labelHost, LabelPill = pill, Label = label,
-                BaseStroke = isGroup ? GroupStroke : ParseColor(resolved!.Color) ?? NodeStroke,
+                BaseStroke = isGroup ? ParseColor(item.Color) ?? GroupStroke : ParseColor(resolved!.Color) ?? NodeStroke,
+                Tint = ParseColor(isGroup ? item.Color : resolved!.Color)?.Color,
             };
             shell.MouseEnter += (_, _) => { ApplyItemStyle(node); if (_items.Count > RingSlots) LayoutOuter(); };
             shell.MouseLeave += (_, _) => { ApplyItemStyle(node); if (_items.Count > RingSlots) LayoutOuter(); };
@@ -1220,7 +1234,8 @@ public partial class OrbitWindow : Window
             {
                 Item = item, Resolved = resolved, DisplayName = name, Index = _innerNodes.Count, Shell = shell, CanEnter = IsContainerItem(item),
                 LabelHost = new Grid(), LabelPill = new Border(), Label = label,
-                BaseStroke = isGroup ? GroupStroke : NodeStroke,
+                BaseStroke = isGroup ? ParseColor(item.Color) ?? GroupStroke : ParseColor(resolved?.Color) ?? NodeStroke,
+                Tint = ParseColor(isGroup ? item.Color : resolved?.Color)?.Color,
             };
             shell.MouseEnter += (_, _) => ApplyInnerStyle(node);
             shell.MouseLeave += (_, _) => ApplyInnerStyle(node);
@@ -1245,7 +1260,7 @@ public partial class OrbitWindow : Window
 
         foreach (var node in _innerNodes)
         {
-            double k = RingOffset(node.Index, _innerItemsPos, n);
+            double k = RingOffset(node.Index, _innerItemsPos, n) + node.DragShift;
             double presence = RingOpacity(k, n) * fade;
             bool emphasized = node.Item.Id == _innerSelected!.Id || node.Shell.IsMouseOver;
             node.BaseOpacity = emphasized ? presence : presence * RingEmphasis(k, n);
@@ -1264,14 +1279,15 @@ public partial class OrbitWindow : Window
         var state = selected
             ? (_level == Level.Item ? NodeState.Selected : NodeState.Focused)
             : node.Shell.IsMouseOver ? NodeState.Hover : NodeState.Normal;
-        ApplyShellState(node.Shell, state, node.BaseStroke, node.State);
+        ApplyShellState(node.Shell, state, node.BaseStroke, node.State, node.Tint);
         node.State = state;
         node.Label.Foreground = state switch
         {
-            NodeState.Focused => TextOnFocus,
-            NodeState.Selected => Accent,
+            NodeState.Focused => node.Tint is { } t ? OnTint(t) : TextOnFocus,
+            NodeState.Selected => node.Tint != null ? TextMain : Accent,
             _ => TextDim,
         };
+        SetShellGlyphs(node.Shell, state == NodeState.Focused && node.Tint is { } ft ? OnTint(ft) : null);
         // 選んでいない項目は暗く（マウスを乗せたときは明るく）
         node.Dim = selected || state == NodeState.Hover ? 1 : DimOpacity;
         node.Shell.Opacity = node.BaseOpacity * node.Dim;
@@ -1606,7 +1622,7 @@ public partial class OrbitWindow : Window
 
         foreach (var node in _items)
         {
-            double k = RingOffset(node.Index, _outerPos, n);
+            double k = RingOffset(node.Index, _outerPos, n) + node.DragShift;
             double presence = RingOpacity(k, n);
             double opacity = presence * RingEmphasis(k, n);
 
@@ -1621,7 +1637,9 @@ public partial class OrbitWindow : Window
                 presence *= _transProgress;
             }
             Place(node.Shell, x - ItemRadius, y - ItemRadius);
-            Place(node.LabelHost, x - 60, y + ItemRadius * FocusScale + 4);
+            double labelTop = y + ItemRadius * FocusScale + 2;
+            Place(node.LabelHost, x - 60, labelTop);
+            FitLabelLines(node.Label, x, labelTop);
             // 操作対象（キーボードのフォーカス）とマウスを乗せた項目は、端でも薄くしない
             bool emphasized = node.Index == focused && _level == Level.Item || node.Shell.IsMouseOver;
             node.Shell.Opacity = emphasized ? presence : opacity;
@@ -1645,6 +1663,22 @@ public partial class OrbitWindow : Window
             Place(_outerMore, mx - _outerMore.DesiredSize.Width / 2, my - _outerMore.DesiredSize.Height / 2);
         }
         UpdateSpoke();
+    }
+
+    private const double LabelLineHeight = 14;
+    private const int LabelMaxLines = 3;
+
+    /// <summary>
+    /// 外周の項目名の行数の上限: ふだんは3行。円の下の方では、円（背景）の縁を越えない行数にする
+    /// （下の端の項目は名前の下に余裕がないため）。
+    /// </summary>
+    private static void FitLabelLines(TextBlock label, double x, double top)
+    {
+        double dx = Math.Min(Math.Abs(x - Center), DiscRadiusFull - 1);
+        double discBottom = Center + Math.Sqrt(DiscRadiusFull * DiscRadiusFull - dx * dx);
+        int lines = Math.Clamp((int)((discBottom - top - 2) / LabelLineHeight), 1, LabelMaxLines);
+        double max = lines * LabelLineHeight;
+        if (label.MaxHeight != max) label.MaxHeight = max;
     }
 
     // =====================================================================
@@ -2160,6 +2194,12 @@ public partial class OrbitWindow : Window
             // 内側で選んでいるのがグループ以外なら、それを起動
             if (InnerSelectedNode is { Resolved: { } target } innerNode) RunItem(target, innerNode.Shell);
         }
+        else if (_level == Level.Category && InGroupMode && InnerSelectedNode is { IsGroup: false, Resolved: { Type: ItemType.Folder } folder } folderNode)
+        {
+            // 内側で選んでいるフォルダ（中身を外周に並べている）は、Enter でエクスプローラーで開く（クリックと同じ）。
+            // 中身へ進むのは、進んできた向きの矢印キー
+            RunItem(folder, folderNode.Shell);
+        }
         else if (_level == Level.Category && _items.Count > 0)
         {
             // マウスで斜めのカテゴリを選んでいたら、近い上下左右へ回してから外周へ進む
@@ -2499,7 +2539,7 @@ public partial class OrbitWindow : Window
         CancelHover();
         var p = e.GetPosition(Root);
 
-        var node = ItemAt(p) ?? InnerItemAt(p);
+        var node = ItemAt(p) ?? InnerItemAt(p) ?? ItemLabelAt(p);
         if (node != null)
         {
             var it = node.Item;
@@ -2648,6 +2688,23 @@ public partial class OrbitWindow : Window
             double y = Canvas.GetTop(node.Shell) + ItemRadius;
             double dx = p.X - x, dy = p.Y - y;
             if (dx * dx + dy * dy <= ItemRadius * ItemRadius * 1.3) return node;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// 項目名（アイコンの下の文字）の上にある外周の項目。右クリックだけで使う（名前の上でも「編集...」などが出るように）。
+    /// マウスを乗せたときの判定には使わない（名前の上を通るだけでグループが開かないように）。
+    /// </summary>
+    private ItemNode? ItemLabelAt(Point p)
+    {
+        foreach (var node in _items)
+        {
+            if (!node.Shell.IsHitTestVisible || node.LabelPill.ActualWidth <= 0) continue;
+            double left = Canvas.GetLeft(node.LabelHost) + (node.LabelHost.Width - node.LabelPill.ActualWidth) / 2;
+            double top = Canvas.GetTop(node.LabelHost);
+            if (p.X >= left && p.X <= left + node.LabelPill.ActualWidth && p.Y >= top && p.Y <= top + node.LabelPill.ActualHeight)
+                return node;
         }
         return null;
     }
@@ -2888,6 +2945,7 @@ public partial class OrbitWindow : Window
             Type = ItemType.Group,
             Name = dlg.CategoryName,
             Icon = dlg.Glyph,
+            Color = dlg.Color,
             Order = ItemTree.NextOrder(s, categoryId, groupId),
         }));
     }
@@ -2897,7 +2955,7 @@ public partial class OrbitWindow : Window
         if (!EnsureEditable()) return;
         var settings = _getSettings();
         var location = ContainerLabel(settings, group.CategoryId, group.ParentId);
-        var dlg = new CategoryEditDialog(L.T("グループの編集"), location, group.Name, group.Icon ?? ItemTree.GroupGlyph) { Owner = this };
+        var dlg = new CategoryEditDialog(L.T("グループの編集"), location, group.Name, group.Icon ?? ItemTree.GroupGlyph, group.Color) { Owner = this };
         if (WithDialog(() => dlg.ShowDialog()) != true) return;
 
         ApplyEditHere(s =>
@@ -2906,6 +2964,7 @@ public partial class OrbitWindow : Window
             if (g == null) return;
             g.Name = dlg.CategoryName;
             g.Icon = dlg.Glyph;
+            g.Color = dlg.Color;
         });
     }
 
@@ -2979,6 +3038,7 @@ public partial class OrbitWindow : Window
             }
             cat.Name = dlg.CategoryName;
             cat.Glyph = dlg.Glyph;
+            cat.Color = dlg.Color;
         }, id);
     }
 
@@ -3070,19 +3130,20 @@ public partial class OrbitWindow : Window
             ? (_level == Level.Item ? NodeState.Selected : NodeState.Focused)
             : node.Shell.IsMouseOver ? NodeState.Hover : NodeState.Normal;
 
-        ApplyShellState(node.Shell, state, NodeStroke, node.State);
+        ApplyShellState(node.Shell, state, NodeStroke, node.State, node.Tint);
         node.State = state;
         node.Shell.Opacity = _selected != null && node != _selected && state != NodeState.Hover ? DimOpacity : 1;
+        // 色を付けたカテゴリは、塗りの色に合わせて読みやすい文字色にする
         node.Glyph.Foreground = state switch
         {
-            NodeState.Focused => TextOnFocus,
-            NodeState.Selected => Accent,
+            NodeState.Focused => node.Tint is { } t ? OnTint(t) : TextOnFocus,
+            NodeState.Selected => node.Tint != null ? TextMain : Accent,
             _ => TextMain,
         };
         node.Label.Foreground = state switch
         {
-            NodeState.Focused => TextOnFocus,
-            NodeState.Selected => Accent,
+            NodeState.Focused => node.Tint is { } t2 ? OnTint(t2) : TextOnFocus,
+            NodeState.Selected => node.Tint != null ? TextMain : Accent,
             _ => TextDim,
         };
     }
@@ -3092,30 +3153,48 @@ public partial class OrbitWindow : Window
         bool focused = _level == Level.Item && node.Index == FocusedIndex;
         var state = focused ? NodeState.Focused : node.Shell.IsMouseOver ? NodeState.Hover : NodeState.Normal;
 
-        ApplyShellState(node.Shell, state, node.BaseStroke, node.State);
+        ApplyShellState(node.Shell, state, node.BaseStroke, node.State, node.Tint);
         node.State = state;
-        node.LabelPill.Background = focused ? FocusFill : null;
-        node.Label.Foreground = focused ? TextOnFocus : TextMain;
+        // 色を付けた項目は、選んでいる間も同じ色（名前の下地も同じ色）にして、どの項目を選んでいるか分かるようにする
+        node.LabelPill.Background = !focused ? null : node.Tint is { } t ? Solid(t) : FocusFill;
+        node.Label.Foreground = !focused ? TextMain : node.Tint is { } t2 ? OnTint(t2) : TextOnFocus;
+        SetShellGlyphs(node.Shell, focused && node.Tint is { } t3 ? OnTint(t3) : null);
         node.Label.FontWeight = focused ? FontWeights.SemiBold : FontWeights.Normal;
     }
 
-    private void ApplyShellState(Border shell, NodeState state, Brush baseStroke, NodeState? previous)
+    /// <param name="tint">項目・グループ・カテゴリで指定した色。あれば、ふだんは薄く塗って太い枠にし、選んでいる間はその色で塗る。</param>
+    private void ApplyShellState(Border shell, NodeState state, Brush baseStroke, NodeState? previous, Color? tint = null)
     {
-        shell.Background = state switch
+        if (tint is { } t)
         {
-            NodeState.Hover => HoverFill,
-            NodeState.Selected => SelectedFill,
-            NodeState.Focused => FocusFill,
-            _ => NodeFill,
-        };
-        shell.BorderBrush = state switch
+            shell.Background = state switch
+            {
+                NodeState.Hover => Solid(t, 0x5C),
+                NodeState.Selected => Solid(t, 0x8C),
+                NodeState.Focused => Solid(t),
+                _ => Solid(t, 0x3D),
+            };
+            shell.BorderBrush = state == NodeState.Focused ? FocusStroke : Solid(t);
+            shell.BorderThickness = new Thickness(state == NodeState.Focused ? 2 : 2.5);
+        }
+        else
         {
-            NodeState.Hover => HoverStroke,
-            NodeState.Selected => Accent,
-            NodeState.Focused => FocusStroke,
-            _ => baseStroke,
-        };
-        shell.BorderThickness = new Thickness(state is NodeState.Selected or NodeState.Focused ? 1.5 : 1);
+            shell.Background = state switch
+            {
+                NodeState.Hover => HoverFill,
+                NodeState.Selected => SelectedFill,
+                NodeState.Focused => FocusFill,
+                _ => NodeFill,
+            };
+            shell.BorderBrush = state switch
+            {
+                NodeState.Hover => HoverStroke,
+                NodeState.Selected => Accent,
+                NodeState.Focused => FocusStroke,
+                _ => baseStroke,
+            };
+            shell.BorderThickness = new Thickness(state is NodeState.Selected or NodeState.Focused ? 1.5 : 1);
+        }
         shell.Effect = state == NodeState.Focused ? FocusGlow : null;
 
         if (previous == state) return; // 同じ状態ならアニメーションを再開しない
@@ -3697,6 +3776,43 @@ public partial class OrbitWindow : Window
         ItemType.File => "",
         _ => "",
     };
+
+    /// <summary>指定の色の塗り（alpha で薄さ）。</summary>
+    private static SolidColorBrush Solid(Color c, byte alpha = 0xFF)
+    {
+        var b = new SolidColorBrush(Color.FromArgb(alpha, c.R, c.G, c.B));
+        b.Freeze();
+        return b;
+    }
+
+    private static readonly SolidColorBrush DarkOnTint = Solid(Color.FromRgb(0x1B, 0x1F, 0x27));
+    private static readonly SolidColorBrush LightOnTint = Solid(Colors.White);
+
+    /// <summary>その色で塗ったところに載せる文字・アイコンの色（明るい色には濃い文字、暗い色には白）。</summary>
+    private static SolidColorBrush OnTint(Color c) =>
+        (0.299 * c.R + 0.587 * c.G + 0.114 * c.B) / 255 > 0.62 ? DarkOnTint : LightOnTint;
+
+    /// <summary>
+    /// 丸の中のアイコン文字（アプリのアイコンが無い項目・グループ）の色を変える。null で元の色に戻す。
+    /// 元の色は Tag に控える。
+    /// </summary>
+    private static void SetShellGlyphs(Border shell, Brush? brush)
+    {
+        foreach (var tb in TextBlocksIn(shell.Child))
+        {
+            if (tb.FontFamily != IconFont) continue;
+            if (tb.Tag is not Brush original) tb.Tag = original = tb.Foreground;
+            tb.Foreground = brush ?? original;
+        }
+    }
+
+    private static System.Collections.Generic.IEnumerable<TextBlock> TextBlocksIn(object? element)
+    {
+        if (element is TextBlock tb) { yield return tb; yield break; }
+        if (element is not DependencyObject d) yield break;
+        foreach (var child in LogicalTreeHelper.GetChildren(d))
+            foreach (var inner in TextBlocksIn(child)) yield return inner;
+    }
 
     private static SolidColorBrush? ParseColor(string? hex)
     {
