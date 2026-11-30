@@ -175,4 +175,8 @@ internal static class NativeMethods
 
     [DllImport("user32.dll")]
     public static extern bool SetCursorPos(int x, int y);
+
+    /// <summary>ポインターの形をすぐに変える（IntPtr.Zero で消す）。このアプリのウィンドウの上にあるときだけ効く。</summary>
+    [DllImport("user32.dll")]
+    public static extern IntPtr SetCursor(IntPtr cursor);
 }

@@ -369,6 +369,7 @@ public partial class OrbitWindow : Window
         BuildCategoryNodes(_getSettings());
         ClearItems();
         _categoryFocusRing.Visibility = Visibility.Collapsed;
+        _categoryPlanet.Visibility = Visibility.Collapsed;
         BuildHomeNodes();
         _homeLayer.Visibility = Visibility.Collapsed;
         UpdateHomeLayer();
@@ -380,6 +381,7 @@ public partial class OrbitWindow : Window
         SetNow(Root, OpacityProperty, 0);
         Root.IsHitTestVisible = true;
         Show();
+        EnsurePlanetAnimation(); // 表示してから惑星を動かす（閉じている間は止めている）
         // DPI の異なるモニターへ移動すると WPF がサイズを再計算するため、2回位置合わせする
         var monitor = MonitorAtCursor();
         var center = PositionOnMonitor(monitor);
@@ -398,6 +400,9 @@ public partial class OrbitWindow : Window
         _ = KeepForegroundAsync(_openGeneration);
         _lastMouse = CursorInWindow();
         _hubHover = false; // 開いた直後はポインターを中央に移しただけなので、ホバー扱いしない
+        HidePointer();     // 同じ理由で、マウスを動かすまでポインターは隠しておく（ホットキーで開いてキー操作を続けるとき邪魔にならないように）
+        _openedAt = DateTime.UtcNow;
+        _ = HidePointerAfterShownAsync(_openGeneration);
 
         StartSpokeFlow();
         ApplyAppearance();
@@ -425,6 +430,7 @@ public partial class OrbitWindow : Window
         ShowPointer();
         StopSpokeFlow();
         StopStars();
+        StopPlanetAnimation(); // 隠れている間は動かさない（CPU を使い続けないように）
         HideAfterTransparentFrame();
     }
 
@@ -675,6 +681,8 @@ public partial class OrbitWindow : Window
             if (_selected == null) OpenSearch("");
             else GoHome();
         });
+        // ホームでは中央を惑星に見せる（中央の円の後ろに置く）
+        BuildPlanet();
         Place(_hub, Center - HubRadius, Center - HubRadius);
         Root.Children.Add(_hub);
 
@@ -1269,7 +1277,11 @@ public partial class OrbitWindow : Window
             Place(node.Shell, x - CategoryRadius, y - CategoryRadius);
             node.Shell.Opacity = node.BaseOpacity * node.Dim;
             node.Shell.IsHitTestVisible = presence > 0.5;
-            if (node.Item.Id == _innerSelected!.Id) PlaceCentered(_categoryFocusRing, x, y);
+            if (node.Item.Id == _innerSelected!.Id)
+            {
+                PlaceCentered(_categoryFocusRing, x, y);
+                PlaceCentered(_categoryPlanet, x, y);
+            }
         }
         UpdateSpoke();
     }
@@ -1586,6 +1598,7 @@ public partial class OrbitWindow : Window
         _items.Clear();
         _outerRing.Visibility = Visibility.Collapsed;
         _itemFocusRing.Visibility = Visibility.Collapsed;
+        _itemPlanet.Visibility = Visibility.Collapsed;
     }
 
     // =====================================================================
@@ -1598,7 +1611,11 @@ public partial class OrbitWindow : Window
         {
             var (x, y) = Polar(InnerRadius, node.Slot * SlotAngle + _innerRotation);
             Place(node.Shell, x - CategoryRadius, y - CategoryRadius);
-            if (node == _selected && !InGroupMode) PlaceCentered(_categoryFocusRing, x, y);
+            if (node == _selected && !InGroupMode)
+            {
+                PlaceCentered(_categoryFocusRing, x, y);
+                PlaceCentered(_categoryPlanet, x, y);
+            }
         }
         foreach (var (slot, dot) in _emptySlots)
         {
@@ -1651,6 +1668,8 @@ public partial class OrbitWindow : Window
             {
                 PlaceCentered(_itemFocusRing, x, y);
                 _itemFocusRing.Opacity = presence;
+                PlaceCentered(_itemPlanet, x, y);
+                _itemPlanet.Opacity = presence;
             }
         }
 
@@ -2049,6 +2068,10 @@ public partial class OrbitWindow : Window
             e.Handled = true;
             return;
         }
+        // キーボードで操作している間はマウスポインターを隠す（検索中の入力・選択も含む。修飾キーだけのときは除く）
+        if (e.Key is not (Key.LeftShift or Key.RightShift or Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LWin or Key.RWin)
+            && !(e.Key == Key.System && e.SystemKey is Key.LeftAlt or Key.RightAlt) && _drag == null)
+            HidePointer();
         // Alt+Space（ホットキー）でウィンドウのシステムメニュー（移動・閉じる）を出さない。検索中も同じ
         if (e.Key == Key.System && e.SystemKey == Key.Space)
         {
@@ -2103,11 +2126,40 @@ public partial class OrbitWindow : Window
             default: return;
         }
         e.Handled = true;
-        if (IsOpen) HidePointer();
     }
 
+    /// <summary>
+    /// 表示した直後は、Windows がまだポインターの形を切り替えていないことがあるので、少し待って隠し直す
+    /// （その間にマウスを動かしていれば、出したままにする）。
+    /// </summary>
+    private async Task HidePointerAfterShownAsync(int generation)
+    {
+        // 開いた直後は透明から浮かび上がる途中で、透明な間は Windows がポインターを後ろのウィンドウの上とみなす。
+        // 浮かび上がった後に、同じ位置へポインターを置き直して、このウィンドウの上だと確かめ直させる（形が描き直される）
+        foreach (int delay in new[] { 60, 200, 260 })
+        {
+            await Task.Delay(delay);
+            if (generation != _openGeneration || !IsOpen || Mouse.OverrideCursor == null) return;
+            NativeMethods.GetCursorPos(out var pt);
+            NativeMethods.SetCursorPos(pt.X, pt.Y);
+            HidePointer();
+        }
+    }
+
+    /// <summary>開いた時刻（直後のマウスの移動を、ユーザーの操作として扱わないため）。</summary>
+    private DateTime _openedAt;
+    private const double OpenSettleMs = 300;
+
     /// <summary>キーボード操作中はマウスポインターを隠す（このアプリのウィンドウ上のみ）。</summary>
-    private static void HidePointer() => Mouse.OverrideCursor = Cursors.None;
+    /// <remarks>
+    /// OverrideCursor だけでは、マウスが止まっている間は Windows がポインターの形を描き直さない（開いた直後など）ので、
+    /// その場で消す（SetCursor。このアプリのウィンドウの上にあるときだけ効き、ほかのアプリには影響しない）。
+    /// </remarks>
+    private static void HidePointer()
+    {
+        Mouse.OverrideCursor = Cursors.None;
+        NativeMethods.SetCursor(IntPtr.Zero);
+    }
 
     /// <summary>マウスを実際に動かしたとき、またはメニューを閉じたときに再表示する。</summary>
     private static void ShowPointer()
@@ -2244,6 +2296,7 @@ public partial class OrbitWindow : Window
 
     private void OnPreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
+        ShowPointer(); // ホイールを回したらマウスの操作に戻ったとみなす
         if (_searchActive) return; // 検索結果の一覧をスクロールさせる
         if (_selected == null || _items.Count <= 1) return;
         RotateOuter(e.Delta < 0 ? 1 : -1);
@@ -2259,6 +2312,14 @@ public partial class OrbitWindow : Window
     {
         var p = e.GetPosition(this);
         if (_lastMouse is Point last && Math.Abs(p.X - last.X) < 0.5 && Math.Abs(p.Y - last.Y) < 0.5) return;
+        // 開いた直後のマウスの移動は、表示・中央への移動で起きたもの（ユーザーが動かしたものではない）ので、ポインターを出さない
+        if ((DateTime.UtcNow - _openedAt).TotalMilliseconds < OpenSettleMs)
+        {
+            _lastMouse = CursorInWindow(); // 知らせの位置は表示前の古いことがあるので、今の本当の位置を控える
+            return;
+        }
+        // ポインターを出すのは、実際にマウスを動かしたとき（わずかな揺れでは出さない）
+        if (Mouse.OverrideCursor != null && _lastMouse is Point from && (p - from).Length < 3) return;
         _lastMouse = p;
         ShowPointer();
         if (_searchActive) return; // リングは隠れているのでホバー展開しない
@@ -2524,7 +2585,13 @@ public partial class OrbitWindow : Window
         }
         _innerRing.Visibility = v;
         _hub.Visibility = v;
-        if (!visible) _categoryFocusRing.Visibility = Visibility.Collapsed;
+        _planet.Visibility = visible && _planetShown ? Visibility.Visible : Visibility.Collapsed;
+        if (!visible)
+        {
+            _categoryFocusRing.Visibility = Visibility.Collapsed;
+            _categoryPlanet.Visibility = Visibility.Collapsed;
+            _itemPlanet.Visibility = Visibility.Collapsed;
+        }
     }
 
     // =====================================================================
@@ -3121,6 +3188,7 @@ public partial class OrbitWindow : Window
         foreach (var node in _innerNodes) ApplyInnerStyle(node);
         _categoryFocusRing.Visibility = _selected != null && _level == Level.Category ? Visibility.Visible : Visibility.Collapsed;
         _itemFocusRing.Visibility = _level == Level.Item && FocusedIndex >= 0 ? Visibility.Visible : Visibility.Collapsed;
+        UpdateFocusPlanets();
         LayoutInner();
         LayoutInnerItems();
         LayoutOuter();
@@ -3175,7 +3243,7 @@ public partial class OrbitWindow : Window
             {
                 NodeState.Hover => Solid(t, 0x5C),
                 NodeState.Selected => Solid(t, 0x8C),
-                NodeState.Focused => Solid(t),
+                NodeState.Focused => Brushes.Transparent, // 下の惑星（その色）を見せる
                 _ => Solid(t, 0x3D),
             };
             shell.BorderBrush = state == NodeState.Focused ? FocusStroke : Solid(t);
@@ -3187,7 +3255,7 @@ public partial class OrbitWindow : Window
             {
                 NodeState.Hover => HoverFill,
                 NodeState.Selected => SelectedFill,
-                NodeState.Focused => FocusFill,
+                NodeState.Focused => Brushes.Transparent, // 下の惑星（フォーカスの青）を見せる
                 _ => NodeFill,
             };
             shell.BorderBrush = state switch
@@ -3230,6 +3298,8 @@ public partial class OrbitWindow : Window
         UpdateTrail();
         UpdateSpoke();
         _hub.Cursor = Cursors.Hand;
+        UpdatePlanet(_selected == null);
+        SetHubTextOnPlanet(_selected == null && !_hubHover);
         if (_selected == null)
         {
             if (_hubHover)
@@ -3244,7 +3314,7 @@ public partial class OrbitWindow : Window
             _hubGlyph.Visibility = Visibility.Collapsed;
             _hubTitle.Text = "Desk-Orbis";
             _hubSub.Text = L.T("文字入力で検索\nEnter で履歴");
-            _hub.Background = NodeFill;
+            _hub.Background = Brushes.Transparent; // 後ろの惑星を見せる
             return;
         }
 
