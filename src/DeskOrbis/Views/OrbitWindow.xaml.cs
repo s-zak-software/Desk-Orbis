@@ -2475,13 +2475,16 @@ public partial class OrbitWindow : Window
 
     private const int MaxRecentShown = 20;
 
-    /// <summary>検索: スタートメニューのアプリ（登録していないもの）。登録済みと同じ名前・同じ対象のものは出さない。</summary>
+    /// <summary>
+    /// 検索: スタートメニューのアプリ（登録していないもの）。登録済みと同じ対象のもの、登録済みの「アプリ」と同じ名前のものは出さない。
+    /// 名前で除くのはアプリの項目だけ（URL の「YouTube」を登録していても、ブラウザでインストールした YouTube のアプリは出す）。
+    /// </summary>
     private IReadOnlyList<LaunchItem> SearchApps(string query)
     {
         var settings = _getSettings();
         if (!settings.SearchStartMenuApps) return Array.Empty<LaunchItem>();
         var registered = settings.Items.Where(ItemTree.IsLaunchable).ToList();
-        var skipNames = new HashSet<string>(registered.Select(i => i.Name), StringComparer.CurrentCultureIgnoreCase);
+        var skipNames = new HashSet<string>(registered.Where(i => i.Type == ItemType.App).Select(i => i.Name), StringComparer.CurrentCultureIgnoreCase);
         var skipTargets = new HashSet<string>(registered.Select(i => i.Target), StringComparer.OrdinalIgnoreCase);
         return ItemSearch.SearchApps(_apps.Apps.Where(a => !skipTargets.Contains(a.Target)), query, skipNames, MaxAppResults)
             .Select(a => a.ToItem())
