@@ -138,6 +138,7 @@ Launch apps, files, folders and URLs quickly from two rings that spread out from
   Right-click the notification area icon -> "Support development..." (or the button at the bottom left of Settings).
   All features are available whether or not you support it (supporting does not unlock features or come with rewards).
   * From Japan: OFUSE  https://ofuse.me/c3ac3f49
+  * From outside Japan: Ko-fi  https://ko-fi.com/szaksoftware
 
 - License
   Copyright (c) 2026 s.zak.software. All rights reserved.

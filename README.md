@@ -47,6 +47,7 @@ Desk-Orbis は無料でお使いいただけます。開発を応援していた
 応援しなくても、すべての機能をお使いいただけます（応援による機能の追加やお礼の品はありません）。
 
 - 日本から: [OFUSE](https://ofuse.me/c3ac3f49)
+- 海外から: [Ko-fi](https://ko-fi.com/szaksoftware)
 
 ### ライセンス
 
@@ -102,6 +103,7 @@ Desk-Orbis is free to use. Your support for its development is a great encourage
 All features are available whether or not you support it (supporting does not unlock features or come with rewards).
 
 - From Japan: [OFUSE](https://ofuse.me/c3ac3f49)
+- From outside Japan: [Ko-fi](https://ko-fi.com/szaksoftware)
 
 ### License
 

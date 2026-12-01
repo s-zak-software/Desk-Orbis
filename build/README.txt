@@ -139,6 +139,7 @@ Desk-Orbis
   通知領域のアイコンを右クリック →「開発を応援する...」（または設定画面の左下）から開けます。
   応援しなくても、すべての機能をお使いいただけます（応援による機能の追加やお礼の品はありません）。
   ・日本から: OFUSE  https://ofuse.me/c3ac3f49
+  ・海外から: Ko-fi  https://ko-fi.com/szaksoftware
 
 ■ ライセンス
   Copyright (c) 2026 s.zak.software. All rights reserved.

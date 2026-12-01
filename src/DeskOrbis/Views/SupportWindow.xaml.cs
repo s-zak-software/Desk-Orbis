@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Automation;
@@ -24,7 +25,7 @@ public partial class SupportWindow : Window
     private static (string Label, string Url, string? Qr, bool JapaneseSite)[] Links => new[]
     {
         (L.T("OFUSE で応援する"), "https://ofuse.me/c3ac3f49", (string?)"ofuse_qrcode.png", true),
-        (L.T("Ko-fi で応援する"), "", null, false), // アカウントができたら URL を入れる
+        (L.T("Ko-fi で応援する"), "https://ko-fi.com/szaksoftware", null, false), // 海外から（PayPal で受け取る）
     };
 
     public SupportWindow()
@@ -32,7 +33,8 @@ public partial class SupportWindow : Window
         InitializeComponent();
         Palette.ApplyTo(this);
         L.Apply(this);
-        foreach (var (label, url, qr, japaneseSite) in Links)
+        // 日本語では日本のサービス（OFUSE）を先に、ほかの言語では海外から使いやすいもの（Ko-fi）を先に並べる
+        foreach (var (label, url, qr, japaneseSite) in Links.OrderBy(l => l.JapaneseSite == L.IsJapanese ? 0 : 1))
         {
             if (string.IsNullOrEmpty(url)) continue;
             LinkPanel.Children.Add(LinkColumn(label, url, qr, japaneseSite && !L.IsJapanese));
