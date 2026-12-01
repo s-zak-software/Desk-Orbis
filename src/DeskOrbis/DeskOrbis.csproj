@@ -18,7 +18,7 @@
     <Product>Desk-Orbis</Product>
     <!-- exe の「ファイルの説明」。通知のヘッダーなどに表示される -->
     <AssemblyTitle>Desk-Orbis</AssemblyTitle>
-    <Version>1.0.2</Version>
+    <Version>1.0.3</Version>
     <Company>s.zak.software</Company>
     <Authors>s.zak.software</Authors>
     <Copyright>Copyright (c) 2026 s.zak.software. All rights reserved.</Copyright>
