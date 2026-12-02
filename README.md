@@ -27,6 +27,7 @@
 ### 主な機能
 
 - 8方向のカテゴリと外側のリングで、マウスでもキーボード（矢印キー）でも素早く選んで起動
+- リングの横に、今のリングの項目を縦の一覧でも表示（長い名前も全文で読める。キー操作のヒント付き）
 - メニューを開いて文字を打つだけで検索（日本語入力のまま・スタートメニューのアプリも対象）
 - 最近使った項目、グループ（3段まで）、リンク、フォルダの中身をリングでたどる
 - 項目セット（仕事用・自宅用など）の切り替え
@@ -83,6 +84,7 @@ Download `Desk-Orbis-<version>-setup.exe` from [Releases](https://github.com/s-z
 ### Features
 
 - Pick and launch quickly with the mouse or the keyboard (arrow keys), using 8 category directions and an outer ring
+- A vertical list of the current ring beside it (long names shown in full, with keyboard hints)
 - Search by just typing after opening the menu (Start menu apps are included)
 - Recently used items, groups (up to 3 levels), links, and browsing folder contents on the ring
 - Item sets (for work, for home, ...) you can switch between

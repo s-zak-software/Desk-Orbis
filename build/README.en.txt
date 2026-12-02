@@ -40,14 +40,19 @@ Launch apps, files, folders and URLs quickly from two rings that spread out from
         Press Esc to cancel.
     * Mouse wheel ... rotate the outer ring (when there are many items)
     * Click the center ... back to home (at home: search / recently used)
+    * List beside the ring ... shows the items of the current ring vertically; you can also click a row
 
   Keyboard
     * Arrow keys ... select the category / item in that direction
         Same direction you came from ... go to the next ring
         At a right angle             ... rotate the ring to the neighbor
         Opposite direction           ... go back one step
+        (At a right angle, Down and Right go to the next item in the list, Up and Left to the previous one)
     * Enter ... launch (at home: open recently used)
     * Esc   ... go back one step (at home: close)
+    * F2    ... rename (items, groups, categories; for file items and folder contents,
+               you can also rename the actual file)
+    The hints below the list also show what each key does.
 
 
 - Search and recently used
@@ -95,7 +100,8 @@ Launch apps, files, folders and URLs quickly from two rings that spread out from
     e.g. right-click in the menu -> "Edit...")
   * Language, hotkey, animation, start with Windows (General tab)
   * Appearance (Appearance tab): color theme (dark / light / follow Windows),
-    disc (background) color and opacity, menu size, twinkling stars (on / off),
+    disc (background) color and opacity, menu size, the list beside the ring and keyboard hints (on / off),
+    twinkling stars (on / off),
     launch effect (none / sparkle / supernova / shooting star / random)
   * Sound (Sound tab): sound effect style (6 space-themed styles),
     when to play (opening / rotating / launching), volume
