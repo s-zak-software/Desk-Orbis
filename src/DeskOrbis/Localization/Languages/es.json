@@ -508,5 +508,14 @@
  "リングの横に、項目の一覧を表示する": "Mostrar una lista de elementos junto al anillo",
  "今のリングの項目を、縦に並べて表示します。行をクリックしても選べます。慣れたらオフにして、リングだけにできます。": "Muestra en vertical los elementos del anillo actual. También puede hacer clic en una fila para elegirla. Cuando se acostumbre, desactívelo para usar solo el anillo.",
  "キー操作のヒントを表示する": "Mostrar sugerencias de teclado",
- "どの矢印キーや Enter で何が起きるかを、一覧の下に表示します。": "Muestra debajo de la lista qué hace cada tecla de flecha y Enter."
+ "どの矢印キーや Enter で何が起きるかを、一覧の下に表示します。": "Muestra debajo de la lista qué hace cada tecla de flecha y Enter.",
+ "名前の変更": "Cambiar nombre",
+ "名前の変更 (F2)": "Cambiar nombre (F2)",
+ "実際のフォルダの名前も変更する（{0}）": "Cambiar también el nombre de la carpeta real ({0})",
+ "実際のファイルの名前も変更する（{0}）": "Cambiar también el nombre del archivo real ({0})",
+ "拡張子（.docx など）を書かなかったときは、今の拡張子を付けます。": "Si omite la extensión (como .docx), se añade la actual.",
+ "中を開いているフォルダの名前は変更できません。1つ上に戻ってから変更してください。": "No se puede cambiar el nombre de una carpeta abierta. Suba un nivel y cámbielo después.",
+ "ファイル名に使えない文字が含まれています（\\ / : * ? \" < > |）。": "El nombre contiene caracteres no permitidos en nombres de archivo (\\ / : * ? \" < > |).",
+ "同じ名前のファイルかフォルダが既にあります。": "Ya existe un archivo o una carpeta con ese nombre.",
+ "名前を変更できませんでした: {0}": "No se pudo cambiar el nombre: {0}"
 }

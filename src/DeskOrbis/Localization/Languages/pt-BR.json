@@ -508,5 +508,14 @@
  "リングの横に、項目の一覧を表示する": "Mostrar uma lista de itens ao lado do anel",
  "今のリングの項目を、縦に並べて表示します。行をクリックしても選べます。慣れたらオフにして、リングだけにできます。": "Mostra os itens do anel atual na vertical. Você também pode clicar em uma linha para escolhê-la. Quando se acostumar, desative para usar só o anel.",
  "キー操作のヒントを表示する": "Mostrar dicas de teclado",
- "どの矢印キーや Enter で何が起きるかを、一覧の下に表示します。": "Mostra abaixo da lista o que cada tecla de seta e o Enter fazem."
+ "どの矢印キーや Enter で何が起きるかを、一覧の下に表示します。": "Mostra abaixo da lista o que cada tecla de seta e o Enter fazem.",
+ "名前の変更": "Renomear",
+ "名前の変更 (F2)": "Renomear (F2)",
+ "実際のフォルダの名前も変更する（{0}）": "Renomear também a pasta real ({0})",
+ "実際のファイルの名前も変更する（{0}）": "Renomear também o arquivo real ({0})",
+ "拡張子（.docx など）を書かなかったときは、今の拡張子を付けます。": "Se você omitir a extensão (como .docx), a atual será adicionada.",
+ "中を開いているフォルダの名前は変更できません。1つ上に戻ってから変更してください。": "Não é possível renomear uma pasta aberta. Volte um nível e renomeie depois.",
+ "ファイル名に使えない文字が含まれています（\\ / : * ? \" < > |）。": "O nome contém caracteres não permitidos em nomes de arquivo (\\ / : * ? \" < > |).",
+ "同じ名前のファイルかフォルダが既にあります。": "Já existe um arquivo ou pasta com esse nome.",
+ "名前を変更できませんでした: {0}": "Não foi possível renomear: {0}"
 }

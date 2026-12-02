@@ -508,5 +508,14 @@
  "リングの横に、項目の一覧を表示する": "Hiện danh sách mục bên cạnh vòng",
  "今のリングの項目を、縦に並べて表示します。行をクリックしても選べます。慣れたらオフにして、リングだけにできます。": "Hiện các mục của vòng hiện tại theo chiều dọc. Bạn cũng có thể bấm vào một dòng để chọn. Khi đã quen, hãy tắt để chỉ dùng vòng.",
  "キー操作のヒントを表示する": "Hiện gợi ý phím",
- "どの矢印キーや Enter で何が起きるかを、一覧の下に表示します。": "Hiện bên dưới danh sách tác dụng của từng phím mũi tên và Enter."
+ "どの矢印キーや Enter で何が起きるかを、一覧の下に表示します。": "Hiện bên dưới danh sách tác dụng của từng phím mũi tên và Enter.",
+ "名前の変更": "Đổi tên",
+ "名前の変更 (F2)": "Đổi tên (F2)",
+ "実際のフォルダの名前も変更する（{0}）": "Đổi cả tên thư mục thật ({0})",
+ "実際のファイルの名前も変更する（{0}）": "Đổi cả tên tệp thật ({0})",
+ "拡張子（.docx など）を書かなかったときは、今の拡張子を付けます。": "Nếu bạn không ghi phần mở rộng (như .docx), phần mở rộng hiện tại sẽ được thêm vào.",
+ "中を開いているフォルダの名前は変更できません。1つ上に戻ってから変更してください。": "Không thể đổi tên thư mục đang mở. Hãy lên một cấp rồi đổi tên.",
+ "ファイル名に使えない文字が含まれています（\\ / : * ? \" < > |）。": "Tên có ký tự không dùng được trong tên tệp (\\ / : * ? \" < > |).",
+ "同じ名前のファイルかフォルダが既にあります。": "Đã có tệp hoặc thư mục cùng tên.",
+ "名前を変更できませんでした: {0}": "Không thể đổi tên: {0}"
 }

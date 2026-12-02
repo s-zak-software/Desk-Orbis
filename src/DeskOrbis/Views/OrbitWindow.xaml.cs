@@ -341,6 +341,7 @@ public partial class OrbitWindow : Window
     public void Open()
     {
         FolderBrowser.ClearCache();
+        _browsableCache.Clear();
         if (_getSettings().SwitchToRunning) _running.Refresh();
         else _running.Clear();
         // 直前に使っていたアプリの日本語入力の状態（画面中央の「A」「あ」が出ないよう引き継ぐ）
@@ -379,6 +380,7 @@ public partial class OrbitWindow : Window
         _hintKey = "";
         UpdateHub();
 
+        UpdatePanelWidth(); // 一覧の幅（ウィンドウの幅に関わるので、大きさを決める前に）
         ApplyMenuScale();
         SetNow(Root, OpacityProperty, 0);
         Root.IsHitTestVisible = true;
@@ -858,7 +860,34 @@ public partial class OrbitWindow : Window
         if (item.Type == ItemType.Group) return true;
         var settings = _getSettings();
         if (!settings.BrowseFolders || FolderBrowser.IsMore(item)) return false;
-        return ItemTree.Resolve(settings, item)?.Type == ItemType.Folder;
+        var folder = ItemTree.Resolve(settings, item);
+        if (folder?.Type != ItemType.Folder) return false;
+        // 線や表示の更新で何度も呼ばれるので、確かめた結果はメニューを開いている間だけ覚えておく
+        if (!_browsableCache.TryGetValue(folder.Target, out bool ok))
+            _browsableCache[folder.Target] = ok = IsBrowsableFolder(folder.Target);
+        return ok;
+    }
+
+    private readonly Dictionary<string, bool> _browsableCache = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// 中身を並べられる、実際のフォルダか。「shell:AppsFolder\…」（アプリを起動する指定）などを「フォルダ」の項目として
+    /// 登録していることがあるので、そういうものは中を開かず、ふつうの項目として起動する。
+    /// ネットワーク上のフォルダは確かめると待たされることがあるので、確かめずにフォルダとして扱う。
+    /// </summary>
+    private static bool IsBrowsableFolder(string target)
+    {
+        var path = Environment.ExpandEnvironmentVariables((target ?? "").Trim());
+        if (path.Length == 0 || path.StartsWith("shell:", StringComparison.OrdinalIgnoreCase) || path.Contains("://")) return false;
+        if (IconProvider.IsNetworkPath(path)) return true;
+        try
+        {
+            return System.IO.Directory.Exists(path);
+        }
+        catch (Exception)
+        {
+            return false;
+        }
     }
 
     /// <summary>まとまりの Id: グループはその Id、フォルダは "fs:" + パス。</summary>
@@ -2120,6 +2149,7 @@ public partial class OrbitWindow : Window
             case Key.Down: HandleDirection(180); break;
             case Key.Left: HandleDirection(270); break;
             case Key.Enter: HandleEnter(); break;
+            case Key.F2: RenameFocused(); break;
             case Key.Escape: HandleEscape(); break;
             case Key.Back or Key.Delete or Key.Tab or Key.Space or Key.Home or Key.End or Key.PageUp or Key.PageDown
                 or Key.Insert or Key.Apps:
@@ -2639,7 +2669,8 @@ public partial class OrbitWindow : Window
                 // フォルダの中身は登録項目ではないので、編集・削除・リンクはできない
                 ShowContextMenu(
                     ("\uE768", it.Type == ItemType.Folder ? L.T("エクスプローラーで開く") : L.T("開く"), () => RunItem(it, node.Shell), true),
-                    ("\uE838", L.T("対象の場所を開く"), () => OpenLocation(it), !FolderBrowser.IsMore(it)));
+                    ("\uE838", L.T("対象の場所を開く"), () => OpenLocation(it), !FolderBrowser.IsMore(it)),
+                    ("\uE8AC", L.T("名前の変更 (F2)"), () => RenameNode(node), CanRename(it)));
                 return;
             }
             if (node.IsGroup)
@@ -2648,6 +2679,7 @@ public partial class OrbitWindow : Window
                     ("\uE768", L.T("まとめて起動（Shift+クリック）"), () => LaunchGroup(it, node.Shell), GroupLaunchables(it).Count > 0),
                     ("\uE8E5", L.T("開く"), () => OpenGroupNode(node), true),
                     ("\uE70F", L.T("グループを編集..."), () => EditGroup(it), true),
+                    ("\uE8AC", L.T("名前の変更 (F2)"), () => RenameNode(node), true),
                     null,
                     ("\uE74D", L.T("グループを削除..."), () => DeleteItem(it), true));
             }
@@ -2660,6 +2692,7 @@ public partial class OrbitWindow : Window
                     ("\uE8C8", L.T("コピーだけ"), () => PasteText(text, copyOnly: true), true),
                     ("\uE70F", isLink ? L.T("リンク元を編集...") : L.T("編集..."), () => EditItem(text), true),
                     ("\uE71B", L.T("ほかの場所にリンク..."), () => LinkElsewhere(text), true),
+                    ("\uE8AC", L.T("名前の変更 (F2)"), () => RenameNode(node), true),
                     null,
                     isLink
                         ? ("\uE711", L.T("リンクを外す"), () => DeleteItem(it), true)
@@ -2676,6 +2709,7 @@ public partial class OrbitWindow : Window
                     ("\uE70F", isLink ? L.T("リンク元を編集...") : L.T("編集..."), () => EditItem(target), true),
                     ("\uE838", L.T("対象の場所を開く"), () => OpenLocation(target), target.Type != ItemType.Url),
                     ("\uE71B", L.T("ほかの場所にリンク..."), () => LinkElsewhere(target), true),
+                    ("\uE8AC", L.T("名前の変更 (F2)"), () => RenameNode(node), true),
                     null,
                     isLink
                         ? ("\uE711", L.T("リンクを外す"), () => DeleteItem(it), true)
@@ -2692,6 +2726,7 @@ public partial class OrbitWindow : Window
                 ("\uE710", L.F("「{0}」に項目を追加...", c.Name), () => AddItem(c.Id, null), true),
                 ("\uE8F4", L.T("グループを追加..."), () => AddGroup(c.Id, null), true),
                 ("\uE70F", L.T("カテゴリを編集..."), () => EditCategory(c, cat.Slot), true),
+                ("\uE8AC", L.T("名前の変更 (F2)"), () => RenameCategory(c), true),
                 null,
                 ("\uE74D", L.T("カテゴリを削除..."), () => DeleteCategory(c), true));
             return;

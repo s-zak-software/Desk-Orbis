@@ -508,5 +508,14 @@
  "リングの横に、項目の一覧を表示する": "Show a list of items beside the ring",
  "今のリングの項目を、縦に並べて表示します。行をクリックしても選べます。慣れたらオフにして、リングだけにできます。": "Lists the items of the current ring vertically. You can also click a row to choose it. Once you are used to it, turn this off to use the ring alone.",
  "キー操作のヒントを表示する": "Show keyboard hints",
- "どの矢印キーや Enter で何が起きるかを、一覧の下に表示します。": "Shows what each arrow key and Enter does, below the list."
+ "どの矢印キーや Enter で何が起きるかを、一覧の下に表示します。": "Shows what each arrow key and Enter does, below the list.",
+ "名前の変更": "Rename",
+ "名前の変更 (F2)": "Rename (F2)",
+ "実際のフォルダの名前も変更する（{0}）": "Also rename the actual folder ({0})",
+ "実際のファイルの名前も変更する（{0}）": "Also rename the actual file ({0})",
+ "拡張子（.docx など）を書かなかったときは、今の拡張子を付けます。": "If you leave out the extension (such as .docx), the current one is added.",
+ "中を開いているフォルダの名前は変更できません。1つ上に戻ってから変更してください。": "You cannot rename a folder while it is open. Go up one level, then rename it.",
+ "ファイル名に使えない文字が含まれています（\\ / : * ? \" < > |）。": "The name contains characters that cannot be used in file names (\\ / : * ? \" < > |).",
+ "同じ名前のファイルかフォルダが既にあります。": "A file or folder with the same name already exists.",
+ "名前を変更できませんでした: {0}": "Could not rename: {0}"
 }

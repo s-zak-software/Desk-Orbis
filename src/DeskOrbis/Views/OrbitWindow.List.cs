@@ -22,11 +22,15 @@ namespace DeskOrbis.Views;
 /// </summary>
 public partial class OrbitWindow
 {
-    private const double PanelWidth = 232;
+    private const double PanelWidth = 232;        // 一覧の幅（ふだん）
+    private const double PanelMaxWidth = PanelWidth * 2; // 長い名前に合わせて広げるときの上限
+    /// <summary>行の名前以外の幅（字下げ・色の印・アイコン・余白・スクロールバー・「›」）。</summary>
+    private const double PanelRowChrome = 104;
+    private double _panelWidth = PanelWidth;
     private const double PanelGap = 18;          // 円の縁から一覧までの間
     private const double PanelMaxHeight = 560;
     /// <summary>一覧を出すとき、ウィンドウを右へ広げる幅（円の右の余白の外側に一覧を置く）。</summary>
-    private const double PanelExtra = 240;
+    private double PanelExtra => _panelWidth + 8;
     private const double PanelRowIndent = 16;
 
     private readonly Border _panel = new();
@@ -93,7 +97,6 @@ public partial class OrbitWindow
         layout.Children.Add(_hintSeparator);
         layout.Children.Add(_hints);
 
-        _panel.Width = PanelWidth;
         _panel.MaxHeight = PanelMaxHeight;
         _panel.Padding = new Thickness(6, 8, 6, 8);
         _panel.CornerRadius = new CornerRadius(12);
@@ -110,9 +113,40 @@ public partial class OrbitWindow
         InitNameOverlay();
     }
 
+    /// <summary>
+    /// 一覧の幅を、登録している名前の長さに合わせる（メニューを開くたび。開いている間は変えない）。
+    /// 長い名前も最初から全文で読めるように、一番長い名前が入る幅まで広げる（上限は、ふだんの約2倍）。
+    /// それでも入らない名前（フォルダの中身など）は、フォーカスしたときに一覧の外まで帯を伸ばして見せる。
+    /// </summary>
+    private void UpdatePanelWidth()
+    {
+        var s = _getSettings();
+        double width = PanelWidth;
+        if (s.ShowListPanel)
+        {
+            var names = s.Categories.Select(c => c.Name)
+                .Concat(s.Items.Where(i => i.Enabled).Select(i => i.Name))
+                .Concat(_homeNodes.Select(h => h.Item.Name));
+            var typeface = new Typeface(FontFamily, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
+            double dip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+            double longest = 0;
+            foreach (var name in names.Distinct())
+            {
+                if (string.IsNullOrEmpty(name)) continue;
+                var text = new FormattedText(name, System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, typeface, 12, Brushes.White, dip);
+                longest = Math.Max(longest, text.WidthIncludingTrailingWhitespace);
+                if (longest + PanelRowChrome >= PanelMaxWidth) break;
+            }
+            width = Math.Clamp(Math.Ceiling(longest + PanelRowChrome), PanelWidth, PanelMaxWidth);
+        }
+        _panelWidth = width;
+        _panel.Width = width;
+    }
+
     /// <summary>一覧の左端を、円の縁に合わせる（円が大きくなると一緒に右へ動く）。</summary>
     private void MovePanelWithDisc(double discScale, bool animate)
     {
+        if (animate) _panelSlideUntil = Environment.TickCount64 + (long)AnimMs + 20;
         double left = Center + DiscRadiusFull * discScale + PanelGap;
         Canvas.SetLeft(_panel, 0);
         if (animate) Animate(_panelShift, TranslateTransform.XProperty, null, left);
@@ -382,6 +416,9 @@ public partial class OrbitWindow
             enter = L.T("開く");
         else if (_level == Level.Category && _items.Count > 0)
             enter = L.T("外側の項目へ");
+        // F2: 名前の変更（外周の項目、内側で選んでいる項目、カテゴリ）
+        if (_level == Level.Item ? FocusedNode is { } r && CanRename(r.Item) : _level == Level.Category)
+            list.Insert(list.Count - 1, ("F2", L.T("名前の変更")));
         if (enter != null)
         {
             // 矢印と同じことなら1行にまとめる（「→ / Enter 外側の項目へ」）
@@ -427,9 +464,11 @@ public partial class OrbitWindow
     // =====================================================================
 
     /// <summary>一覧の外へ伸ばすときの最大の幅（一覧の幅の約2倍）。</summary>
-    private const double NameOverlayMaxWidth = PanelWidth * 2;
+    private const double NameOverlayMaxWidth = PanelMaxWidth;
     /// <summary>行が決まってから出すまでの間（続けて回している間や、一覧が動いている間は出さない）。</summary>
-    private const int NameOverlayDelayMs = 260;
+    private const int NameOverlayDelayMs = 30;
+    /// <summary>一覧が円と一緒に動いている間（この時刻まで）は、全文の帯を出さない（位置がずれるため）。</summary>
+    private long _panelSlideUntil;
 
     // メニューの窓の外にも出せるよう、別の小さな窓（Popup）に出す。前面にはならない
     private readonly Popup _nameOverlay = new()
@@ -477,6 +516,8 @@ public partial class OrbitWindow
         HideNameOverlay();
         if (row == null || !ShowListPanel) return;
         _nameOverlayRow = row;
+        long wait = Math.Max(NameOverlayDelayMs, _panelSlideUntil - Environment.TickCount64);
+        _nameOverlayTimer.Interval = TimeSpan.FromMilliseconds(wait);
         _nameOverlayTimer.Start();
     }
 

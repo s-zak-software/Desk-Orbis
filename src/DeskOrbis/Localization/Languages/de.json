@@ -508,5 +508,14 @@
  "リングの横に、項目の一覧を表示する": "Liste der Elemente neben dem Ring anzeigen",
  "今のリングの項目を、縦に並べて表示します。行をクリックしても選べます。慣れたらオフにして、リングだけにできます。": "Zeigt die Elemente des aktuellen Rings untereinander an. Sie können auch auf eine Zeile klicken, um sie zu wählen. Wenn Sie sich daran gewöhnt haben, schalten Sie dies aus und verwenden nur den Ring.",
  "キー操作のヒントを表示する": "Tastaturhinweise anzeigen",
- "どの矢印キーや Enter で何が起きるかを、一覧の下に表示します。": "Zeigt unter der Liste, was die Pfeiltasten und die Eingabetaste bewirken."
+ "どの矢印キーや Enter で何が起きるかを、一覧の下に表示します。": "Zeigt unter der Liste, was die Pfeiltasten und die Eingabetaste bewirken.",
+ "名前の変更": "Umbenennen",
+ "名前の変更 (F2)": "Umbenennen (F2)",
+ "実際のフォルダの名前も変更する（{0}）": "Auch den tatsächlichen Ordner umbenennen ({0})",
+ "実際のファイルの名前も変更する（{0}）": "Auch die tatsächliche Datei umbenennen ({0})",
+ "拡張子（.docx など）を書かなかったときは、今の拡張子を付けます。": "Wenn Sie die Erweiterung (z. B. .docx) weglassen, wird die aktuelle angehängt.",
+ "中を開いているフォルダの名前は変更できません。1つ上に戻ってから変更してください。": "Ein geöffneter Ordner kann nicht umbenannt werden. Gehen Sie eine Ebene höher und benennen Sie ihn dann um.",
+ "ファイル名に使えない文字が含まれています（\\ / : * ? \" < > |）。": "Der Name enthält Zeichen, die in Dateinamen nicht erlaubt sind (\\ / : * ? \" < > |).",
+ "同じ名前のファイルかフォルダが既にあります。": "Eine Datei oder ein Ordner mit diesem Namen ist bereits vorhanden.",
+ "名前を変更できませんでした: {0}": "Umbenennen nicht möglich: {0}"
 }
