@@ -7,13 +7,13 @@
 ホットキー（Alt + Space）で呼び出す、円形のデスクトップランチャーです。
 アプリ・ファイル・フォルダ・URL を、中心から広がる2つのリングにまとめて素早く起動できます。
 
-<p align="center"><img src="images/main_ja.png" width="560" alt="Desk-Orbis のメニュー。中央から8方向にカテゴリが並び、選んだ「仕事」の項目（Outlook・Word・Excel など）が外側のリングに並んでいる"></p>
+<p align="center"><img src="images/main_ja.png" width="720" alt="Desk-Orbis のメニュー。中央から8方向にカテゴリが並び、選んだ「仕事」の項目（Outlook・Word・Excel など）が外側のリングに並び、右には同じ項目が縦の一覧でも並んでいる"></p>
 
 | ホーム（よく使う項目） | グループの中 |
 |:---:|:---:|
-| <img src="images/home_ja.png" width="360" alt="ホーム。内側にカテゴリ、外側によく使う項目が並ぶ"> | <img src="images/group_ja.png" width="360" alt="「日常業務」グループの中。内側に今の階層、外側にグループの中身が並ぶ"> |
+| <img src="images/home_ja.png" width="400" alt="ホーム。内側にカテゴリ、外側によく使う項目が並ぶ"> | <img src="images/group_ja.png" width="400" alt="「日常業務」グループの中。内側に今の階層、外側にグループの中身が並ぶ"> |
 | **文字を打つだけで検索** | **ライトの配色** |
-| <img src="images/search_ja.png" width="360" alt="「ex」と打って検索した結果の一覧"> | <img src="images/light_ja.png" width="360" alt="ライトの配色のメニュー"> |
+| <img src="images/search_ja.png" width="291" alt="「ex」と打って検索した結果の一覧"> | <img src="images/light_ja.png" width="400" alt="ライトの配色のメニュー"> |
 
 ### ダウンロード
 
@@ -64,13 +64,13 @@ Copyright (c) 2026 s.zak.software. All rights reserved.
 A circular desktop launcher that opens with a hotkey (Alt + Space).
 Launch apps, files, folders and URLs quickly from two rings that spread out from the center.
 
-<p align="center"><img src="images/main_en.png" width="560" alt="The Desk-Orbis menu. Categories in 8 directions around the center; the items of the selected Work category (Outlook, Word, Excel, ...) on the outer ring"></p>
+<p align="center"><img src="images/main_en.png" width="720" alt="The Desk-Orbis menu. Categories in 8 directions around the center; the items of the selected Work category (Outlook, Word, Excel, ...) on the outer ring, and the same items in a vertical list on the right"></p>
 
 | Home (frequently used items) | Inside a group |
 |:---:|:---:|
-| <img src="images/home_en.png" width="360" alt="Home: categories on the inner ring and frequently used items on the outer ring"> | <img src="images/group_en.png" width="360" alt="Inside the Daily tasks group: the current level on the inner ring and the group's contents outside"> |
+| <img src="images/home_en.png" width="400" alt="Home: categories on the inner ring and frequently used items on the outer ring"> | <img src="images/group_en.png" width="400" alt="Inside the Daily tasks group: the current level on the inner ring and the group's contents outside"> |
 | **Search by just typing** | **Light theme** |
-| <img src="images/search_en.png" width="360" alt="Search results after typing ex"> | <img src="images/light_en.png" width="360" alt="The menu in the light theme"> |
+| <img src="images/search_en.png" width="291" alt="Search results after typing ex"> | <img src="images/light_en.png" width="400" alt="The menu in the light theme"> |
 
 ### Download
 
