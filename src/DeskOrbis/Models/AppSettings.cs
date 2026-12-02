@@ -45,6 +45,12 @@ public sealed class AppSettings
     /// <summary>ホーム（カテゴリを選ぶ前）に、よく使う項目を外側のリングに並べる（履歴の記録がオンのとき）。</summary>
     public bool ShowFrequentOnHome { get; set; } = true;
 
+    /// <summary>リングの横に、今のリングの項目を縦の一覧で表示する（行を押しても選べる）。</summary>
+    public bool ShowListPanel { get; set; } = true;
+
+    /// <summary>キー操作のヒント（どの矢印・キーで何が起きるか）を、一覧の下に表示する。</summary>
+    public bool ShowKeyHints { get; set; } = true;
+
     /// <summary>円（背景）の色 "#RRGGBB"。</summary>
     public string DiscColor { get; set; } = AppearancePresets.DefaultDiscColor;
 

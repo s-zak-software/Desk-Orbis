@@ -493,5 +493,20 @@
  "ピンク": "Hồng",
  "灰色": "Xám",
  "なし（既定の色）": "Không (màu mặc định)",
- "その他の色...": "Màu khác..."
+ "その他の色...": "Màu khác...",
+ "よく使う項目": "Thường dùng",
+ "カテゴリを選ぶ": "Chọn danh mục",
+ "文字": "Gõ chữ",
+ "内側へ戻る": "Về vòng trong",
+ "1つ上へ戻る": "Lên một cấp",
+ "ホームへ戻る": "Về màn hình chính",
+ "となりの項目へ": "Mục bên cạnh",
+ "中へ進む": "Vào bên trong",
+ "となりのカテゴリへ": "Danh mục bên cạnh",
+ "外側の項目へ": "Đến các mục vòng ngoài",
+ "近いものを選ぶ": "Chọn mục gần nhất",
+ "リングの横に、項目の一覧を表示する": "Hiện danh sách mục bên cạnh vòng",
+ "今のリングの項目を、縦に並べて表示します。行をクリックしても選べます。慣れたらオフにして、リングだけにできます。": "Hiện các mục của vòng hiện tại theo chiều dọc. Bạn cũng có thể bấm vào một dòng để chọn. Khi đã quen, hãy tắt để chỉ dùng vòng.",
+ "キー操作のヒントを表示する": "Hiện gợi ý phím",
+ "どの矢印キーや Enter で何が起きるかを、一覧の下に表示します。": "Hiện bên dưới danh sách tác dụng của từng phím mũi tên và Enter."
 }

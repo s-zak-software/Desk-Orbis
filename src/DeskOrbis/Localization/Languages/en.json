@@ -493,5 +493,20 @@
  "ピンク": "Pink",
  "灰色": "Gray",
  "なし（既定の色）": "None (default color)",
- "その他の色...": "More colors..."
+ "その他の色...": "More colors...",
+ "よく使う項目": "Frequently used",
+ "カテゴリを選ぶ": "Choose a category",
+ "文字": "Type",
+ "内側へ戻る": "Back to inner ring",
+ "1つ上へ戻る": "Up one level",
+ "ホームへ戻る": "Back to home",
+ "となりの項目へ": "Next item",
+ "中へ進む": "Go inside",
+ "となりのカテゴリへ": "Next category",
+ "外側の項目へ": "To outer items",
+ "近いものを選ぶ": "Choose the nearest",
+ "リングの横に、項目の一覧を表示する": "Show a list of items beside the ring",
+ "今のリングの項目を、縦に並べて表示します。行をクリックしても選べます。慣れたらオフにして、リングだけにできます。": "Lists the items of the current ring vertically. You can also click a row to choose it. Once you are used to it, turn this off to use the ring alone.",
+ "キー操作のヒントを表示する": "Show keyboard hints",
+ "どの矢印キーや Enter で何が起きるかを、一覧の下に表示します。": "Shows what each arrow key and Enter does, below the list."
 }

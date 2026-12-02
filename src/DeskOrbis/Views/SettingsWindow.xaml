@@ -216,6 +216,12 @@
                                     ValueChanged="MenuScaleSlider_ValueChanged" />
                             <TextBlock x:Name="MenuScaleText" VerticalAlignment="Center" MinWidth="50" />
                         </StackPanel>
+                        <CheckBox x:Name="ListPanelCheck" Content="リングの横に、項目の一覧を表示する" Margin="0,14,0,0" />
+                        <TextBlock TextWrapping="Wrap" Opacity="0.7" Margin="28,4,0,0"
+                                   Text="今のリングの項目を、縦に並べて表示します。行をクリックしても選べます。慣れたらオフにして、リングだけにできます。" />
+                        <CheckBox x:Name="KeyHintsCheck" Content="キー操作のヒントを表示する" Margin="0,10,0,0" />
+                        <TextBlock TextWrapping="Wrap" Opacity="0.7" Margin="28,4,0,0"
+                                   Text="どの矢印キーや Enter で何が起きるかを、一覧の下に表示します。" />
                         <CheckBox x:Name="StarCheck" Content="星のきらめき（円を宇宙に見立てた演出）" Margin="0,14,0,0" />
                         <TextBlock TextWrapping="Wrap" Opacity="0.7" Margin="28,4,0,0"
                                    Text="星がまたたくアニメーションで、少しだけ PC に負荷がかかります（メニューを開いている間だけ動きます）。「アニメーションを有効にする」がオフのときは、星は止まった表示になります。" />

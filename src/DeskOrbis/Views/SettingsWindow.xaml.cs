@@ -146,6 +146,8 @@ public partial class SettingsWindow : Window
         UpdateSoundUi();
         _soundUiReady = true;
         StarCheck.IsChecked = work.StarEffect;
+        ListPanelCheck.IsChecked = work.ShowListPanel;
+        KeyHintsCheck.IsChecked = work.ShowKeyHints;
         foreach (var (effect, label) in new[]
         {
             (LaunchEffect.None, L.T("なし（すぐに閉じる）")),
@@ -175,6 +177,8 @@ public partial class SettingsWindow : Window
         BrowseFoldersCheck.Click += (_, _) => MarkDirty();
         SwitchRunningCheck.Click += (_, _) => MarkDirty();
         StarCheck.Click += (_, _) => MarkDirty();
+        ListPanelCheck.Click += (_, _) => MarkDirty();
+        KeyHintsCheck.Click += (_, _) => MarkDirty();
         HoverCheck.Click += (_, _) => { UpdateHoverDelayUi(); MarkDirty(); };
         UpdateItemButtons();
     }
@@ -1245,6 +1249,8 @@ public partial class SettingsWindow : Window
         next.SoundOnRotate = SoundOnRotateCheck.IsChecked == true;
         next.SoundOnLaunch = SoundOnLaunchCheck.IsChecked == true;
         next.StarEffect = StarCheck.IsChecked == true;
+        next.ShowListPanel = ListPanelCheck.IsChecked == true;
+        next.ShowKeyHints = KeyHintsCheck.IsChecked == true;
         if (LaunchEffectBox.SelectedItem is ComboBoxItem { Tag: LaunchEffect launchEffect }) next.LaunchEffect = launchEffect;
         next.Categories = categories.OrderBy(c => c.Slot).Select(c => new Category
         {

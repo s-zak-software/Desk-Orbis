@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.IO;
-using System.Media;
+using System.Threading;
 using System.Threading.Tasks;
 using DeskOrbis.Models;
 using DeskOrbis.Localization;
@@ -30,7 +30,11 @@ public static class UiSounds
     private const int Rate = 44100;
 
     /// <summary>作った音の控え（種類・場面・音量ごと）。1つ作るのに数十ミリ秒かかるので、使い回す。</summary>
-    private static readonly ConcurrentDictionary<(SoundTheme, SoundKind, int), Lazy<SoundPlayer?>> Cache = new();
+    private static readonly ConcurrentDictionary<(SoundTheme, SoundKind, int), Lazy<SoundVoices.Pcm?>> Cache = new();
+
+    /// <summary>回転の音を続けて鳴らすときの最短の間隔（これより速く回したときは間引く。1秒に約10回まで）。</summary>
+    private const int RotateMinIntervalMs = 90;
+    private static long _lastRotateTicks;
 
     /// <summary>設定画面の一覧用の名前。</summary>
     public static readonly (SoundTheme Theme, string Label)[] Themes =
@@ -56,8 +60,12 @@ public static class UiSounds
     /// <summary>リングを1つ回したとき。時計回りは少し高く、反時計回りは少し低く鳴らす。</summary>
     public static void PlayRotate(AppSettings s, bool clockwise)
     {
-        if (s.Sounds && s.SoundOnRotate)
-            Play(s.SoundTheme, clockwise ? SoundKind.RotateClockwise : SoundKind.RotateCounterClockwise, s.SoundVolume);
+        if (!s.Sounds || !s.SoundOnRotate) return;
+        // ホイールなどで速く回したときは間引く（全部鳴らすと音が重なりすぎて濁る）
+        long now = Environment.TickCount64;
+        if (now - Interlocked.Read(ref _lastRotateTicks) < RotateMinIntervalMs) return;
+        Interlocked.Exchange(ref _lastRotateTicks, now);
+        Play(s.SoundTheme, clockwise ? SoundKind.RotateClockwise : SoundKind.RotateCounterClockwise, s.SoundVolume);
     }
 
     /// <summary>今の設定の音を裏で作っておく（初めて鳴らすときに待たせないように）。</summary>
@@ -79,7 +87,9 @@ public static class UiSounds
     {
         try
         {
-            Get(theme, kind, volume)?.Play(); // 非同期（鳴らし終わりを待たない）。前の音は止まる
+            // 鳴らし終わりを待たない。前の音は止めずに重ねる（途中で切ると、その切れ目が「プチッ」という雑音になるため）
+            if (Get(theme, kind, volume) is { } pcm)
+                SoundVoices.Play(pcm, skippable: kind is SoundKind.RotateClockwise or SoundKind.RotateCounterClockwise);
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or TimeoutException)
         {
@@ -87,14 +97,14 @@ public static class UiSounds
         }
     }
 
-    private static SoundPlayer? Get(SoundTheme theme, SoundKind kind, int volume)
+    private static SoundVoices.Pcm? Get(SoundTheme theme, SoundKind kind, int volume)
     {
         volume = Math.Clamp(volume / 10 * 10, 10, 100);
         if (!Enum.IsDefined(theme)) theme = SoundTheme.Nebula;
-        return Cache.GetOrAdd((theme, kind, volume), key => new Lazy<SoundPlayer?>(() => Build(key.Item1, key.Item2, key.Item3))).Value;
+        return Cache.GetOrAdd((theme, kind, volume), key => new Lazy<SoundVoices.Pcm?>(() => Build(key.Item1, key.Item2, key.Item3))).Value;
     }
 
-    private static SoundPlayer? Build(SoundTheme theme, SoundKind kind, int volume)
+    private static SoundVoices.Pcm? Build(SoundTheme theme, SoundKind kind, int volume)
     {
         try
         {
@@ -103,9 +113,7 @@ public static class UiSounds
                 ? ComposeRotate(theme, kind == SoundKind.RotateClockwise)
                 : Compose(theme, kind == SoundKind.Launch);
             // 回転の音は何度も続けて鳴るので、開く・起動の音より小さめに
-            var player = new SoundPlayer(ToWav(mix, volume / 100.0 * (rotate ? 0.7 : 1)));
-            player.Load();
-            return player;
+            return ToPcm(mix, volume / 100.0 * (rotate ? 0.7 : 1));
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or TimeoutException)
         {
@@ -133,7 +141,7 @@ public static class UiSounds
 
     /// <summary>
     /// リングを回す音: ホイールで続けて回しても邪魔にならない、ごく短い音。
-    /// 次の音が鳴ると前の音は止まるので、余韻は短め。時計回りは少し高く、反時計回りは少し低く。
+    /// 続けて回すと音が重なるので、余韻は短め。時計回りは少し高く、反時計回りは少し低く。
     /// </summary>
     private static Mix ComposeRotate(SoundTheme theme, bool clockwise)
     {
@@ -435,8 +443,8 @@ public static class UiSounds
         }
     }
 
-    /// <summary>16bit ステレオの WAV にする。一番大きいところを揃えてから音量を掛け、最後は静かに消す。</summary>
-    private static MemoryStream ToWav(Mix m, double volume)
+    /// <summary>16bit ステレオの音のデータにする。一番大きいところを揃えてから音量を掛け、最後は静かに消す。</summary>
+    private static SoundVoices.Pcm ToPcm(Mix m, double volume)
     {
         int n = m.Length;
         double peak = 1e-9;
@@ -445,23 +453,15 @@ public static class UiSounds
         double gain = 0.5 * Math.Pow(volume, 1.6) / peak;
         int fadeOut = (int)(0.15 * Rate);
 
-        var ms = new MemoryStream();
-        using (var w = new BinaryWriter(ms, System.Text.Encoding.ASCII, leaveOpen: true))
+        // 再生中に場所が動かないよう、固定したメモリに置く（Windows の再生がこのデータを直接読む）
+        var data = GC.AllocateArray<byte>(n * 4, pinned: true);
+        for (int i = 0; i < n; i++)
         {
-            int dataBytes = n * 4;
-            w.Write("RIFF"u8.ToArray()); w.Write(36 + dataBytes); w.Write("WAVE"u8.ToArray());
-            w.Write("fmt "u8.ToArray()); w.Write(16); w.Write((short)1); w.Write((short)2);
-            w.Write(Rate); w.Write(Rate * 4); w.Write((short)4); w.Write((short)16);
-            w.Write("data"u8.ToArray()); w.Write(dataBytes);
-            for (int i = 0; i < n; i++)
-            {
-                double f = i > n - fadeOut ? (double)(n - i) / fadeOut : 1;
-                w.Write(ToShort(m.L[i] * gain * f));
-                w.Write(ToShort(m.R[i] * gain * f));
-            }
+            double f = i > n - fadeOut ? (double)(n - i) / fadeOut : 1;
+            BitConverter.TryWriteBytes(data.AsSpan(i * 4), ToShort(m.L[i] * gain * f));
+            BitConverter.TryWriteBytes(data.AsSpan(i * 4 + 2), ToShort(m.R[i] * gain * f));
         }
-        ms.Position = 0;
-        return ms;
+        return new SoundVoices.Pcm(data, Rate, (double)n / Rate);
     }
 
     private static short ToShort(double v) => (short)Math.Clamp(v * short.MaxValue, short.MinValue, short.MaxValue);

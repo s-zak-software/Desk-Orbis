@@ -493,5 +493,20 @@
  "ピンク": "Rosa",
  "灰色": "Gris",
  "なし（既定の色）": "Ninguno (color predeterminado)",
- "その他の色...": "Más colores..."
+ "その他の色...": "Más colores...",
+ "よく使う項目": "Usados con frecuencia",
+ "カテゴリを選ぶ": "Elegir una categoría",
+ "文字": "Escribir",
+ "内側へ戻る": "Volver al anillo interior",
+ "1つ上へ戻る": "Subir un nivel",
+ "ホームへ戻る": "Volver al inicio",
+ "となりの項目へ": "Elemento siguiente",
+ "中へ進む": "Entrar",
+ "となりのカテゴリへ": "Categoría siguiente",
+ "外側の項目へ": "A los elementos exteriores",
+ "近いものを選ぶ": "Elegir el más cercano",
+ "リングの横に、項目の一覧を表示する": "Mostrar una lista de elementos junto al anillo",
+ "今のリングの項目を、縦に並べて表示します。行をクリックしても選べます。慣れたらオフにして、リングだけにできます。": "Muestra en vertical los elementos del anillo actual. También puede hacer clic en una fila para elegirla. Cuando se acostumbre, desactívelo para usar solo el anillo.",
+ "キー操作のヒントを表示する": "Mostrar sugerencias de teclado",
+ "どの矢印キーや Enter で何が起きるかを、一覧の下に表示します。": "Muestra debajo de la lista qué hace cada tecla de flecha y Enter."
 }

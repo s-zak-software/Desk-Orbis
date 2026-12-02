@@ -493,5 +493,20 @@
  "ピンク": "Rose",
  "灰色": "Gris",
  "なし（既定の色）": "Aucune (couleur par défaut)",
- "その他の色...": "Autres couleurs..."
+ "その他の色...": "Autres couleurs...",
+ "よく使う項目": "Fréquemment utilisés",
+ "カテゴリを選ぶ": "Choisir une catégorie",
+ "文字": "Taper",
+ "内側へ戻る": "Retour à l’anneau intérieur",
+ "1つ上へ戻る": "Remonter d’un niveau",
+ "ホームへ戻る": "Retour à l’accueil",
+ "となりの項目へ": "Élément voisin",
+ "中へ進む": "Entrer",
+ "となりのカテゴリへ": "Catégorie voisine",
+ "外側の項目へ": "Vers les éléments extérieurs",
+ "近いものを選ぶ": "Choisir le plus proche",
+ "リングの横に、項目の一覧を表示する": "Afficher une liste des éléments à côté de l’anneau",
+ "今のリングの項目を、縦に並べて表示します。行をクリックしても選べます。慣れたらオフにして、リングだけにできます。": "Affiche verticalement les éléments de l’anneau actuel. Vous pouvez aussi cliquer sur une ligne pour la choisir. Une fois habitué, désactivez cette option pour n’utiliser que l’anneau.",
+ "キー操作のヒントを表示する": "Afficher les aides clavier",
+ "どの矢印キーや Enter で何が起きるかを、一覧の下に表示します。": "Affiche sous la liste l’effet de chaque touche fléchée et de Entrée."
 }

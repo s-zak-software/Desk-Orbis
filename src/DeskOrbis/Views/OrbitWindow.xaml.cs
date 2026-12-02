@@ -375,6 +375,8 @@ public partial class OrbitWindow : Window
         UpdateHomeLayer();
         SetNow(_discScale, ScaleTransform.ScaleXProperty, HomeDiscScale);
         SetNow(_discScale, ScaleTransform.ScaleYProperty, HomeDiscScale);
+        MovePanelWithDisc(HomeDiscScale, animate: false);
+        _hintKey = "";
         UpdateHub();
 
         ApplyMenuScale();
@@ -427,6 +429,7 @@ public partial class OrbitWindow : Window
         CancelDrag();
         CancelHover();
         HideMessage();
+        HideNameOverlay();
         ShowPointer();
         StopSpokeFlow();
         StopStars();
@@ -508,13 +511,15 @@ public partial class OrbitWindow : Window
         if (NativeMethods.GetDpiForMonitor(monitor, NativeMethods.MDT_EFFECTIVE_DPI, out var dpiX, out _) == 0 && dpiX > 0)
             scale = dpiX / 96.0;
 
+        // 円を作業領域の中央に置く（一覧を出すときはウィンドウを右へ広げ、はみ出すなら左へ寄せる）
         int size = (int)Math.Round(WindowSize * MenuScale * scale);
+        int width = (int)Math.Round(WindowWidth * MenuScale * scale);
         int x = (work.Left + work.Right) / 2 - size / 2;
         int y = (work.Top + work.Bottom) / 2 - size / 2;
-        x = Math.Clamp(x, work.Left, Math.Max(work.Left, work.Right - size));
+        x = Math.Clamp(x, work.Left, Math.Max(work.Left, work.Right - width));
         y = Math.Clamp(y, work.Top, Math.Max(work.Top, work.Bottom - size));
 
-        NativeMethods.SetWindowPos(hwnd, NativeMethods.HWND_TOPMOST, x, y, size, size, NativeMethods.SWP_NOACTIVATE);
+        NativeMethods.SetWindowPos(hwnd, NativeMethods.HWND_TOPMOST, x, y, width, size, NativeMethods.SWP_NOACTIVATE);
         return new NativeMethods.POINT { X = x + size / 2, Y = y + size / 2 };
     }
 
@@ -552,7 +557,7 @@ public partial class OrbitWindow : Window
     private void ApplyMenuScale()
     {
         double s = MenuScale;
-        Width = WindowSize * s;
+        Width = WindowWidth * s;
         Height = WindowSize * s;
         if (Root.LayoutTransform is ScaleTransform current && Math.Abs(current.ScaleX - s) < 0.001) return;
         Root.LayoutTransform = Math.Abs(s - 1) < 0.001 ? Transform.Identity : new ScaleTransform(s, s);
@@ -572,6 +577,8 @@ public partial class OrbitWindow : Window
     {
         Root.Width = WindowSize;
         Root.Height = WindowSize;
+        Root.HorizontalAlignment = HorizontalAlignment.Left; // 一覧の分だけウィンドウを広げても、円は左端から
+        Root.VerticalAlignment = VerticalAlignment.Top;
         Root.RenderTransform = _rootScale;
 
         // 背景ディスク（ホームでは縮小、カテゴリ選択で拡大）
@@ -726,6 +733,7 @@ public partial class OrbitWindow : Window
         InitDrag();
         InitHome();
         InitFileDrop();
+        InitPanel();
         Root.Children.Add(_message);
     }
 
@@ -1532,9 +1540,9 @@ public partial class OrbitWindow : Window
         }
         else
         {
-            bool clockwise = rel > 0;
-            if (_level == Level.Item) RotateOuter(clockwise ? 1 : -1);
-            else RotateInnerItems(clockwise ? 1 : -1);
+            int step = ListStep(dir);
+            if (_level == Level.Item) RotateOuter(step);
+            else RotateInnerItems(step);
         }
     }
 
@@ -2221,12 +2229,18 @@ public partial class OrbitWindow : Window
         }
         else
         {
-            // 直角の向き: 回転（rel>0 なら時計回り側の隣がアンカーへ来る）
-            bool clockwise = rel > 0;
-            if (_level == Level.Item) RotateOuter(clockwise ? 1 : -1);
-            else RotateCategory(clockwise, anchor);
+            // 直角の向き: 回転（↓→ は一覧の次、↑← は一覧の前がアンカーへ来る）
+            int step = ListStep(dir);
+            if (_level == Level.Item) RotateOuter(step);
+            else RotateCategory(step > 0, anchor);
         }
     }
+
+    /// <summary>
+    /// 横の向きの矢印で、リングをどちらへ回すか: ↓ と → は次（横の一覧で下）、↑ と ← は前（一覧で上）。
+    /// リングの左側・下側でも、一覧と同じ向きに動くようにする（時計回りで決めると、左側では ↓ で一覧が上へ動いてしまう）。
+    /// </summary>
+    private static int ListStep(double dir) => dir is 90 or 180 ? 1 : -1;
 
     private void HandleEnter()
     {
@@ -2298,6 +2312,7 @@ public partial class OrbitWindow : Window
     {
         ShowPointer(); // ホイールを回したらマウスの操作に戻ったとみなす
         if (_searchActive) return; // 検索結果の一覧をスクロールさせる
+        if (IsOverPanel && _drag == null) return; // 横の一覧をスクロールさせる
         if (_selected == null || _items.Count <= 1) return;
         RotateOuter(e.Delta < 0 ? 1 : -1);
         e.Handled = true;
@@ -2582,6 +2597,8 @@ public partial class OrbitWindow : Window
         {
             _spoke.Visibility = Visibility.Collapsed;
             _trail.Visibility = Visibility.Collapsed;
+            _panel.Visibility = Visibility.Collapsed;
+            HideNameOverlay();
         }
         _innerRing.Visibility = v;
         _hub.Visibility = v;
@@ -2610,7 +2627,10 @@ public partial class OrbitWindow : Window
         CancelHover();
         var p = e.GetPosition(Root);
 
-        var node = ItemAt(p) ?? InnerItemAt(p) ?? ItemLabelAt(p);
+        // 横の一覧の行は、リングの同じ項目と同じメニュー（行の無い所では出さない）
+        var panelNode = PanelNodeAt(e.OriginalSource);
+        if (IsOverPanel && panelNode == null) return;
+        var node = panelNode as ItemNode ?? (IsOverPanel ? null : ItemAt(p) ?? InnerItemAt(p) ?? ItemLabelAt(p));
         if (node != null)
         {
             var it = node.Item;
@@ -2664,7 +2684,7 @@ public partial class OrbitWindow : Window
             return;
         }
 
-        var cat = CategoryAt(p);
+        var cat = panelNode as CategoryNode ?? (IsOverPanel ? null : CategoryAt(p));
         if (cat != null)
         {
             var c = cat.Category;
@@ -3296,6 +3316,7 @@ public partial class OrbitWindow : Window
     private void UpdateHub()
     {
         UpdateTrail();
+        UpdatePanel();
         UpdateSpoke();
         _hub.Cursor = Cursors.Hand;
         UpdatePlanet(_selected == null);
@@ -3702,6 +3723,7 @@ public partial class OrbitWindow : Window
 
     private void AnimateDisc(double target)
     {
+        MovePanelWithDisc(target, AnimationEnabled);
         if (AnimationEnabled)
         {
             Animate(_discScale, ScaleTransform.ScaleXProperty, null, target);
