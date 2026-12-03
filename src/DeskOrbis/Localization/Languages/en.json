@@ -524,5 +524,15 @@
  "Enter で答えをコピー": "Press Enter to copy the answer",
  "Web で検索": "Web search",
  "計算": "Calculation",
- "答え「{0}」をコピーしました。": "Copied the answer \"{0}\"."
+ "答え「{0}」をコピーしました。": "Copied the answer \"{0}\".",
+ "開いているウィンドウ": "Open windows",
+ "開いているウィンドウはありません": "No open windows",
+ "{0} / {1}（全 {2} 個）": "{0} / {1} ({2} in all)",
+ "全 {0} 個": "{0} in all",
+ "「{0}」に切り替えられませんでした（閉じられた可能性があります）。": "Could not switch to \"{0}\" (it may have been closed).",
+ "次のウィンドウ": "Next window",
+ "前のウィンドウ": "Previous window",
+ "前面に出す": "Bring to front",
+ "次・前の8つ": "Next / previous 8",
+ "リングへ戻る": "Back to the ring"
 }

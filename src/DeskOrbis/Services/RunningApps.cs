@@ -115,7 +115,7 @@ public sealed class RunningApps
     }
 
     /// <summary>タスクバーに出るような普通のアプリのウィンドウか。</summary>
-    private static bool IsAppWindow(IntPtr hwnd)
+    internal static bool IsAppWindow(IntPtr hwnd)
     {
         if (!IsWindowVisible(hwnd) || GetWindow(hwnd, GW_OWNER) != IntPtr.Zero) return false;
         long ex = GetWindowLongPtr(hwnd, GWL_EXSTYLE).ToInt64();
@@ -126,7 +126,7 @@ public sealed class RunningApps
         return true;
     }
 
-    private static string? ProcessPath(uint pid)
+    internal static string? ProcessPath(uint pid)
     {
         var h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
         if (h == IntPtr.Zero) return null;

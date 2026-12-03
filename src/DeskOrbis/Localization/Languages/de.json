@@ -524,5 +524,15 @@
  "Enter で答えをコピー": "Mit Enter das Ergebnis kopieren",
  "Web で検索": "Websuche",
  "計算": "Berechnung",
- "答え「{0}」をコピーしました。": "Ergebnis „{0}“ kopiert."
+ "答え「{0}」をコピーしました。": "Ergebnis „{0}“ kopiert.",
+ "開いているウィンドウ": "Geöffnete Fenster",
+ "開いているウィンドウはありません": "Keine geöffneten Fenster",
+ "{0} / {1}（全 {2} 個）": "{0} / {1} (insgesamt {2})",
+ "全 {0} 個": "Insgesamt {0}",
+ "「{0}」に切り替えられませんでした（閉じられた可能性があります）。": "Wechsel zu „{0}“ nicht möglich (es wurde möglicherweise geschlossen).",
+ "次のウィンドウ": "Nächstes Fenster",
+ "前のウィンドウ": "Vorheriges Fenster",
+ "前面に出す": "In den Vordergrund",
+ "次・前の8つ": "Nächste / vorherige 8",
+ "リングへ戻る": "Zurück zum Ring"
 }

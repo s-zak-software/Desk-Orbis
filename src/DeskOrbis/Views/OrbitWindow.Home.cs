@@ -103,7 +103,7 @@ public partial class OrbitWindow
     /// <summary>ホームのときだけ表示する（カテゴリを選んだ・検索中・ドラッグ中は隠す）。</summary>
     private void UpdateHomeLayer()
     {
-        bool show = _homeNodes.Count > 0 && _selected == null && !_searchActive;
+        bool show = _homeNodes.Count > 0 && _selected == null && !RingsHidden;
         var v = show ? Visibility.Visible : Visibility.Collapsed;
         if (_homeLayer.Visibility == v) return;
         _homeLayer.Visibility = v;

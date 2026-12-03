@@ -39,6 +39,7 @@ public partial class OrbitWindow
     private (Point Center, double Radius, Action Act)? NumberTarget(double angle)
     {
         static bool At(double a, double b) => AngleDistance(a, b) < 1;
+        if (_windowsActive) return WindowNumberTarget(angle);
 
         if (_selected == null)
         {
@@ -94,8 +95,9 @@ public partial class OrbitWindow
         {
             if (digit == 5)
             {
-                // 中央を押したのと同じ（ホームでは検索・最近使った項目、それ以外はホームへ）
-                if (_selected == null) OpenSearch("");
+                // 中央を押したのと同じ（ホームでは検索・最近使った項目、それ以外はホームへ。ウィンドウのリングではリングへ戻る）
+                if (_windowsActive) CloseWindows();
+                else if (_selected == null) OpenSearch("");
                 else GoHome();
             }
             else if (NumberAngles.TryGetValue(digit, out double angle) && NumberTarget(angle) is { } target)

@@ -357,6 +357,7 @@ public partial class OrbitWindow : Window
         ClearFx();
         _effectPlaying = false;
         ResetSearch();
+        ResetWindows();
         EndTransition();
         CancelHover();
         HideMessage();
@@ -740,6 +741,7 @@ public partial class OrbitWindow : Window
         InitHome();
         InitFileDrop();
         InitPanel();
+        InitWindows();
         InitNumbers();
         Root.Children.Add(_message);
     }
@@ -2181,6 +2183,12 @@ public partial class OrbitWindow : Window
             }
             return;
         }
+        // 開いているウィンドウのリング
+        if (_windowsActive)
+        {
+            if (HandleWindowsKey(e.Key == Key.System ? e.SystemKey : e.Key)) e.Handled = true;
+            return;
+        }
 
         // Alt を押したままの場合は SystemKey に入る
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
@@ -2192,8 +2200,10 @@ public partial class OrbitWindow : Window
             case Key.Left: HandleDirection(270); break;
             case Key.Enter: HandleEnter(); break;
             case Key.F2: RenameFocused(); break;
+            case Key.Tab when Keyboard.Modifiers == ModifierKeys.None: ToggleWindows(); break; // 開いているウィンドウのリング
+            case Key.Tab: e.Handled = true; return;
             case Key.Escape: HandleEscape(); break;
-            case Key.Back or Key.Delete or Key.Tab or Key.Space or Key.Home or Key.End or Key.PageUp or Key.PageDown
+            case Key.Back or Key.Delete or Key.Space or Key.Home or Key.End or Key.PageUp or Key.PageDown
                 or Key.Insert or Key.Apps:
                 e.Handled = true; // 待機中の（見えない）検索欄を書き換えないように
                 return;
@@ -2413,6 +2423,12 @@ public partial class OrbitWindow : Window
         ShowPointer(); // ホイールを回したらマウスの操作に戻ったとみなす
         if (_searchActive) return; // 検索結果の一覧をスクロールさせる
         if (IsOverPanel && _drag == null) return; // 横の一覧をスクロールさせる
+        if (_windowsActive)
+        {
+            StepWindow(e.Delta < 0 ? 1 : -1);
+            e.Handled = true;
+            return;
+        }
         if (_selected == null || _items.Count <= 1) return;
         RotateOuter(e.Delta < 0 ? 1 : -1);
         e.Handled = true;
@@ -2437,7 +2453,7 @@ public partial class OrbitWindow : Window
         if (Mouse.OverrideCursor != null && _lastMouse is Point from && (p - from).Length < 3) return;
         _lastMouse = p;
         ShowPointer();
-        if (_searchActive) return; // リングは隠れているのでホバー展開しない
+        if (RingsHidden) return; // リングは隠れているのでホバー展開しない
         if (HandleDragMove(e.GetPosition(Root)) || _press != null) return; // 押している間・ドラッグ中はホバー展開しない
 
         var rootPos = e.GetPosition(Root);
@@ -2586,6 +2602,7 @@ public partial class OrbitWindow : Window
     private void OpenSearch(string initialText, bool keepInput = false)
     {
         if (_searchActive) return;
+        ResetWindows(); // ウィンドウのリングで文字を打ったときも検索へ
         CancelHover();
         HideMessage();
         _searchActive = true;
@@ -2725,6 +2742,7 @@ public partial class OrbitWindow : Window
             ShowSearchContextMenu();
             return;
         }
+        if (_windowsActive) return;
         CancelHover();
         var p = e.GetPosition(Root);
 
@@ -3481,7 +3499,7 @@ public partial class OrbitWindow : Window
     /// </summary>
     private void UpdateSpoke()
     {
-        if (_selected == null || _searchActive)
+        if (_selected == null || RingsHidden)
         {
             _spoke.Visibility = Visibility.Collapsed;
             return;
@@ -3703,7 +3721,7 @@ public partial class OrbitWindow : Window
     /// </summary>
     private void UpdateTrail()
     {
-        if (_selected == null || _searchActive)
+        if (_selected == null || RingsHidden)
         {
             _trail.Visibility = Visibility.Collapsed;
             return;

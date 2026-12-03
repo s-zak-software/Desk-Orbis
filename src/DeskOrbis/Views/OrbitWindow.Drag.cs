@@ -156,7 +156,7 @@ public partial class OrbitWindow
 
     private bool BeginDrag(FrameworkElement element, object node, Point p)
     {
-        if (_searchActive || _launching || _effectPlaying || !element.IsMouseCaptured) return false;
+        if (RingsHidden || _launching || _effectPlaying || !element.IsMouseCaptured) return false;
         if (!_canEdit())
         {
             ShowMessage(L.T("設定画面を開いている間は、メニューからは並べ替えできません。"));

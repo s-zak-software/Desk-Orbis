@@ -168,6 +168,11 @@ public partial class OrbitWindow
     /// <summary>一覧とヒントを今の状態に合わせる（中央ハブを更新するたびに呼ぶ）。</summary>
     private void UpdatePanel()
     {
+        if (_windowsActive)
+        {
+            UpdateWindowPanel();
+            return;
+        }
         bool show = PanelEnabled && !_searchActive && _categories.Count > 0;
         _panel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         if (!show || !ShowListPanel) HideNameOverlay();
@@ -192,6 +197,31 @@ public partial class OrbitWindow
                 _panelKey.Clear();
                 _panelKey.AddRange(key);
                 BuildPanelRows(inner, selected);
+            }
+            StylePanelRows();
+        }
+        if (ShowKeyHints) UpdateHints();
+    }
+
+    /// <summary>ウィンドウのリングの表示中: 一覧は開いているウィンドウ（すべて）。</summary>
+    private void UpdateWindowPanel()
+    {
+        _panel.Visibility = PanelEnabled ? Visibility.Visible : Visibility.Collapsed;
+        if (!PanelEnabled || !ShowListPanel) HideNameOverlay();
+        if (!PanelEnabled) return;
+        bool list = ShowListPanel;
+        _panelTitle.Visibility = list ? Visibility.Visible : Visibility.Collapsed;
+        _panelScroll.Visibility = list ? Visibility.Visible : Visibility.Collapsed;
+        _hintSeparator.Visibility = list && ShowKeyHints ? Visibility.Visible : Visibility.Collapsed;
+        _hints.Visibility = ShowKeyHints ? Visibility.Visible : Visibility.Collapsed;
+        if (list)
+        {
+            var key = _windows.Cast<object>().ToList();
+            if (!key.SequenceEqual(_panelKey, ReferenceEqualityComparer.Instance))
+            {
+                _panelKey.Clear();
+                _panelKey.AddRange(key);
+                BuildWindowRows();
             }
             StylePanelRows();
         }
@@ -353,6 +383,8 @@ public partial class OrbitWindow
                 return _level == Level.Item ? NodeState.Selected : NodeState.Focused;
             case ItemNode n when _level == Level.Item && FocusedNode == n:
                 return NodeState.Focused;
+            case WindowEntry w when _windowsActive && w.Index == _windowFocus:
+                return NodeState.Focused;
             default:
                 return NodeState.Normal;
         }
@@ -370,6 +402,7 @@ public partial class OrbitWindow
     /// </summary>
     private List<(string Keys, string Text)> KeyHints()
     {
+        if (_windowsActive) return WindowHints();
         var list = new List<(string, string)>();
         if (_selected == null)
         {
@@ -377,6 +410,7 @@ public partial class OrbitWindow
             list.Add(("Enter", L.T("最近使った項目")));
             list.Add((L.T("文字"), L.T("検索")));
             list.Add(NumberHint());
+            list.Add(("Tab", L.T("開いているウィンドウ")));
             list.Add(("Esc", L.T("閉じる")));
             return list;
         }

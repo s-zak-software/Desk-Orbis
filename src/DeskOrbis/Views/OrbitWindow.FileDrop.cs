@@ -36,7 +36,7 @@ public partial class OrbitWindow
     {
         e.Handled = true;
         e.Effects = DragDropEffects.None;
-        if (!e.Data.GetDataPresent(DataFormats.FileDrop) || _searchActive || _drag != null || !IsOpen) return;
+        if (!e.Data.GetDataPresent(DataFormats.FileDrop) || RingsHidden || _drag != null || !IsOpen) return;
 
         var p = e.GetPosition(Root);
         SpringOpenCategory(p);
@@ -127,7 +127,7 @@ public partial class OrbitWindow
     {
         e.Handled = true;
         var p = e.GetPosition(Root);
-        var target = e.Data.GetDataPresent(DataFormats.FileDrop) && !_searchActive && IsOpen ? FindFileDropTarget(p) : null;
+        var target = e.Data.GetDataPresent(DataFormats.FileDrop) && !RingsHidden && IsOpen ? FindFileDropTarget(p) : null;
         HideFileDropVisuals();
         if (target == null || e.Data.GetData(DataFormats.FileDrop) is not string[] paths) return;
         if (!EnsureEditable()) return;
