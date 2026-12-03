@@ -90,20 +90,19 @@ public partial class OrbitWindow
     {
         if (_categories.Count == 0) return false;
         CancelHover();
-        var before = FocusState();
-        int sounds = _rotateSounds;
-        if (digit == 5)
+        WithMoveSound(() =>
         {
-            // 中央を押したのと同じ（ホームでは検索・最近使った項目、それ以外はホームへ）
-            if (_selected == null) OpenSearch("");
-            else GoHome();
-        }
-        else if (NumberAngles.TryGetValue(digit, out double angle) && NumberTarget(angle) is { } target)
-        {
-            target.Act();
-        }
-        if (IsOpen && !_searchActive && _rotateSounds == sounds && !FocusState().Equals(before))
-            PlayRotateSound(_selected != null);
+            if (digit == 5)
+            {
+                // 中央を押したのと同じ（ホームでは検索・最近使った項目、それ以外はホームへ）
+                if (_selected == null) OpenSearch("");
+                else GoHome();
+            }
+            else if (NumberAngles.TryGetValue(digit, out double angle) && NumberTarget(angle) is { } target)
+            {
+                target.Act();
+            }
+        });
         if (IsOpen) UpdateNumberBadges();
         return true;
     }

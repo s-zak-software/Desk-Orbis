@@ -2228,13 +2228,21 @@ public partial class OrbitWindow : Window
     private void HandleDirection(double dir)
     {
         if (_categories.Count == 0) return;
-        // 上下左右で別のリング・階層へ移ったとき（回転しないとき）も、回転と同じ音を鳴らす。
-        // 外側・中へ進むときは高い音、内側・上の階層へ戻るときは低い音
+        WithMoveSound(() => HandleDirectionCore(dir));
+    }
+
+    /// <summary>
+    /// 別のリング・階層へ移ったとき（回転しないとき）も、回転と同じ音を鳴らす。
+    /// 外側・中へ進むときは高い音、内側・上の階層へ戻るときは低い音。
+    /// 回転の音が既に鳴ったとき・メニューが閉じたときは鳴らさない。
+    /// </summary>
+    private void WithMoveSound(Action act)
+    {
         var before = FocusState();
         int depthBefore = CurrentDepth * 3 + (int)_level;
         int sounds = _rotateSounds;
-        HandleDirectionCore(dir);
-        if (_rotateSounds == sounds && !FocusState().Equals(before))
+        act();
+        if (IsOpen && !_searchActive && _rotateSounds == sounds && !FocusState().Equals(before))
             PlayRotateSound(CurrentDepth * 3 + (int)_level >= depthBefore);
     }
 
@@ -2348,7 +2356,9 @@ public partial class OrbitWindow : Window
         }
     }
 
-    private void HandleEscape()
+    private void HandleEscape() => WithMoveSound(HandleEscapeCore);
+
+    private void HandleEscapeCore()
     {
         switch (_level)
         {
