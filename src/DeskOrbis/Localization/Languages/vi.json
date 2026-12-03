@@ -518,5 +518,11 @@
  "ファイル名に使えない文字が含まれています（\\ / : * ? \" < > |）。": "Tên có ký tự không dùng được trong tên tệp (\\ / : * ? \" < > |).",
  "同じ名前のファイルかフォルダが既にあります。": "Đã có tệp hoặc thư mục cùng tên.",
  "名前を変更できませんでした: {0}": "Không thể đổi tên: {0}",
- "その位置を選ぶ": "Chọn vị trí đó"
+ "その位置を選ぶ": "Chọn vị trí đó",
+ "{0} で「{1}」を検索": "Tìm \"{1}\" trên {0}",
+ "Enter でブラウザで開く": "Nhấn Enter để mở trong trình duyệt",
+ "Enter で答えをコピー": "Nhấn Enter để sao chép kết quả",
+ "Web で検索": "Tìm trên web",
+ "計算": "Phép tính",
+ "答え「{0}」をコピーしました。": "Đã sao chép kết quả \"{0}\"."
 }

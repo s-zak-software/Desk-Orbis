@@ -718,6 +718,8 @@ public partial class OrbitWindow : Window
                 : _icons.Get(item),
             RecentItems, SearchApps);
         _search.LaunchRequested += (item, source) => RunItem(item, source);
+        _search.CopyAnswerRequested += CopyAnswer;
+        _search.WebSearchRequested += OpenWebSearch;
         _search.CloseRequested += CloseSearch;
         _search.TypedWhileHidden += () => { if (IsOpen && !_searchActive && _drag == null) OpenSearch("", keepInput: true); };
         Place(_search, Center - 210, Center - 206);
@@ -1873,6 +1875,32 @@ public partial class OrbitWindow : Window
             return;
         }
         NativeMethods.SendCtrlV();
+    }
+
+    /// <summary>検索欄の計算: 答えをクリップボードに入れてメニューを閉じる。</summary>
+    private void CopyAnswer(string text, string display)
+    {
+        if (_launching) return;
+        if (!TrySetClipboard(text))
+        {
+            ShowMessage(L.T("クリップボードに入れられませんでした（ほかのアプリが使用中の可能性があります）。もう一度試してください。"));
+            return;
+        }
+        CloseMenu();
+        _notify(L.F("答え「{0}」をコピーしました。", display));
+    }
+
+    /// <summary>検索欄の Web 検索: ブラウザで開いてメニューを閉じる。</summary>
+    private void OpenWebSearch(string url)
+    {
+        if (_launching) return;
+        var result = Launcher.Launch(new LaunchItem { Type = ItemType.Url, Target = url });
+        if (!result.Success)
+        {
+            ShowMessage(result.Error ?? "");
+            return;
+        }
+        CloseMenu();
     }
 
     private static bool TrySetClipboard(string text)

@@ -34,6 +34,15 @@ public partial class SearchPanel : UserControl
     /// <summary>項目の起動を求められた。</summary>
     public event Action<LaunchItem, FrameworkElement?>? LaunchRequested;
 
+    /// <summary>計算の答えのコピーを求められた（コピーする文字・表示用の答え）。</summary>
+    public event Action<string, string>? CopyAnswerRequested;
+
+    /// <summary>Web 検索を求められた（ブラウザで開く URL）。</summary>
+    public event Action<string>? WebSearchRequested;
+
+    /// <summary>登録項目ではない行（計算の答え・Web 検索）。選ぶと Run を行う。</summary>
+    private sealed record SpecialRow(Action Run);
+
     /// <summary>検索を閉じてホームに戻るよう求められた（Esc、空欄での Backspace）。</summary>
     public event Action? CloseRequested;
 
@@ -179,14 +188,30 @@ public partial class SearchPanel : UserControl
             return;
         }
 
+        // 頭文字での Web 検索（g 東京 天気）と計算（1280*1.1）は、登録項目より先に出す
+        var web = QuickAnswers.PrefixedSearch(query);
+        var answer = web == null ? QuickAnswers.Calculate(query) : null;
+        if (web != null)
+            ResultList.Items.Add(CreateSpecialRow("\uE774", web.Label, L.T("Enter でブラウザで開く"), () => WebSearchRequested?.Invoke(web.Url)));
+        if (answer is var (display, copy))
+            ResultList.Items.Add(CreateSpecialRow("\uE8EF", "= " + display, L.T("Enter で答えをコピー"), () => CopyAnswerRequested?.Invoke(copy, display)));
+
         var results = ItemSearch.Search(_getSettings(), query);
         // 登録した項目の後に、スタートメニューのアプリ（登録していないもの）を並べる
         var apps = _searchApps?.Invoke(query) ?? Array.Empty<LaunchItem>();
-        StatusText.Text = results.Count + apps.Count == 0 ? L.T("見つかりません")
+        StatusText.Text = web != null ? L.T("Web で検索")
+            : answer != null ? L.T("計算")
+            : results.Count + apps.Count == 0 ? L.T("見つかりません")
             : apps.Count == 0 ? L.F("{0} 件", results.Count)
             : L.F("{0} 件（スタートメニューのアプリ {1} 件を含む）　右クリックでリングに登録", results.Count + apps.Count, apps.Count);
         foreach (var r in results) ResultList.Items.Add(CreateRow(r.Item, $"{r.Location}  ·  {TargetText(r.Item)}"));
         foreach (var app in apps) ResultList.Items.Add(CreateRow(app, L.T("スタートメニューのアプリ")));
+        // 何も見つからなかったときは、Google で検索できるようにする
+        if (ResultList.Items.Count == 0)
+        {
+            var google = QuickAnswers.GoogleSearch(query);
+            ResultList.Items.Add(CreateSpecialRow("\uE721", google.Label, L.T("Enter でブラウザで開く"), () => WebSearchRequested?.Invoke(google.Url)));
+        }
         if (ResultList.Items.Count > 0) Select(0);
     }
 
@@ -218,12 +243,23 @@ public partial class SearchPanel : UserControl
         FrameworkElement iconElement = icon != null
             ? new Image { Source = icon, Width = 24, Height = 24 }
             : new TextBlock { Text = GlyphFor(item.Type), FontFamily = IconFont, FontSize = 18, Foreground = TextMain };
+        return CreateRow(iconElement, item.Name, detailText, (item, iconElement), $"{item.Name}\n{item.Target}",
+            () => LaunchRequested?.Invoke(item, iconElement));
+    }
+
+    /// <summary>登録項目ではない行（計算の答え・Web 検索）。</summary>
+    private ListBoxItem CreateSpecialRow(string glyph, string name, string detailText, Action run) =>
+        CreateRow(new TextBlock { Text = glyph, FontFamily = IconFont, FontSize = 18, Foreground = TextMain },
+            name, detailText, new SpecialRow(run), null, run);
+
+    private ListBoxItem CreateRow(FrameworkElement iconElement, string nameText, string detailText, object tag, string? tip, Action run)
+    {
         iconElement.VerticalAlignment = VerticalAlignment.Center;
         iconElement.Margin = new Thickness(0, 0, 12, 0);
 
         var name = new TextBlock
         {
-            Text = item.Name,
+            Text = nameText,
             FontSize = 13.5,
             Foreground = TextMain,
             TextTrimming = TextTrimming.CharacterEllipsis,
@@ -245,7 +281,7 @@ public partial class SearchPanel : UserControl
         grid.Children.Add(iconElement);
         grid.Children.Add(texts);
 
-        var row = new ListBoxItem { Content = grid, Tag = (item, iconElement), ToolTip = $"{item.Name}\n{item.Target}" };
+        var row = new ListBoxItem { Content = grid, Tag = tag, ToolTip = tip };
         // 実際にマウスを動かしたときだけ選択を移す（絞り込みで行が動いても選択が飛ばないように）
         row.MouseMove += (_, e) =>
         {
@@ -259,7 +295,7 @@ public partial class SearchPanel : UserControl
         {
             bool pressedHere = _pressedRow == row;
             _pressedRow = null;
-            if (pressedHere) LaunchRequested?.Invoke(item, iconElement);
+            if (pressedHere) run();
         };
         return row;
     }
@@ -279,6 +315,7 @@ public partial class SearchPanel : UserControl
             case Key.PageUp: Move(-PageSize); break;
             case Key.Enter:
                 if (ResultList.SelectedItem is ListBoxItem { Tag: (LaunchItem item, FrameworkElement icon) }) LaunchRequested?.Invoke(item, icon);
+                else if (ResultList.SelectedItem is ListBoxItem { Tag: SpecialRow special }) special.Run();
                 break;
             case Key.Escape:
                 CloseRequested?.Invoke();

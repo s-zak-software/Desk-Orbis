@@ -518,5 +518,11 @@
  "ファイル名に使えない文字が含まれています（\\ / : * ? \" < > |）。": "The name contains characters that cannot be used in file names (\\ / : * ? \" < > |).",
  "同じ名前のファイルかフォルダが既にあります。": "A file or folder with the same name already exists.",
  "名前を変更できませんでした: {0}": "Could not rename: {0}",
- "その位置を選ぶ": "Pick that position"
+ "その位置を選ぶ": "Pick that position",
+ "{0} で「{1}」を検索": "Search {0} for \"{1}\"",
+ "Enter でブラウザで開く": "Press Enter to open in the browser",
+ "Enter で答えをコピー": "Press Enter to copy the answer",
+ "Web で検索": "Web search",
+ "計算": "Calculation",
+ "答え「{0}」をコピーしました。": "Copied the answer \"{0}\"."
 }
