@@ -52,6 +52,9 @@ Launch apps, files, folders and URLs quickly from two rings that spread out from
     * Esc   ... go back one step (at home: close)
     * F2    ... rename (items, groups, categories; for file items and folder contents,
                you can also rename the actual file)
+    * Ctrl+1-9 ... pick the item at one of the 8 visible positions, laid out like the numeric keypad
+               (8 up, 6 right, 2 down, 4 left, 9 7 3 1 diagonals, 5 the center). The number keys
+               above the letters work the same. While you hold Ctrl, each position shows its number.
     The hints below the list also show what each key does.
 
 
