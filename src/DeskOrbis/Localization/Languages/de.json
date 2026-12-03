@@ -517,5 +517,6 @@
  "中を開いているフォルダの名前は変更できません。1つ上に戻ってから変更してください。": "Ein geöffneter Ordner kann nicht umbenannt werden. Gehen Sie eine Ebene höher und benennen Sie ihn dann um.",
  "ファイル名に使えない文字が含まれています（\\ / : * ? \" < > |）。": "Der Name enthält Zeichen, die in Dateinamen nicht erlaubt sind (\\ / : * ? \" < > |).",
  "同じ名前のファイルかフォルダが既にあります。": "Eine Datei oder ein Ordner mit diesem Namen ist bereits vorhanden.",
- "名前を変更できませんでした: {0}": "Umbenennen nicht möglich: {0}"
+ "名前を変更できませんでした: {0}": "Umbenennen nicht möglich: {0}",
+ "その位置を選ぶ": "Diese Position wählen"
 }

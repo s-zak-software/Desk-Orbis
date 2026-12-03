@@ -517,5 +517,6 @@
  "中を開いているフォルダの名前は変更できません。1つ上に戻ってから変更してください。": "Não é possível renomear uma pasta aberta. Volte um nível e renomeie depois.",
  "ファイル名に使えない文字が含まれています（\\ / : * ? \" < > |）。": "O nome contém caracteres não permitidos em nomes de arquivo (\\ / : * ? \" < > |).",
  "同じ名前のファイルかフォルダが既にあります。": "Já existe um arquivo ou pasta com esse nome.",
- "名前を変更できませんでした: {0}": "Não foi possível renomear: {0}"
+ "名前を変更できませんでした: {0}": "Não foi possível renomear: {0}",
+ "その位置を選ぶ": "Escolher essa posição"
 }

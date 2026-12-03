@@ -308,6 +308,7 @@ public partial class OrbitWindow : Window
         // 右クリックメニューのキー（アプリケーションキー・Shift+F10）は離したときに開くため、そちらも止める
         PreviewKeyUp += (_, e) =>
         {
+            if (e.Key is Key.LeftCtrl or Key.RightCtrl) UpdateNumberBadges();
             if (_searchActive) return;
             var key = e.Key == Key.System ? e.SystemKey : e.Key;
             if (key == Key.Apps || (key == Key.F10 && Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))) e.Handled = true;
@@ -432,6 +433,7 @@ public partial class OrbitWindow : Window
         CancelHover();
         HideMessage();
         HideNameOverlay();
+        HideNumberBadges();
         ShowPointer();
         StopSpokeFlow();
         StopStars();
@@ -736,6 +738,7 @@ public partial class OrbitWindow : Window
         InitHome();
         InitFileDrop();
         InitPanel();
+        InitNumbers();
         Root.Children.Add(_message);
     }
 
@@ -2088,7 +2091,18 @@ public partial class OrbitWindow : Window
     }
 
     /// <summary>リングを回したときの操作音（設定でオンのとき）。</summary>
-    private void PlayRotateSound(bool clockwise) => UiSounds.PlayRotate(_getSettings(), clockwise);
+    private void PlayRotateSound(bool clockwise)
+    {
+        _rotateSounds++;
+        UiSounds.PlayRotate(_getSettings(), clockwise);
+    }
+
+    /// <summary>回転の音を鳴らした回数（矢印キーで動いたのに回転の音が鳴らなかったかを見分ける）。</summary>
+    private int _rotateSounds;
+
+    /// <summary>今のフォーカスの位置（矢印キーの前後で比べ、動いたかを見分ける）。</summary>
+    private (CategoryNode?, Level, string?, int, int) FocusState() =>
+        (_selected, _level, _innerSelected?.Id, _innerPath.Count, _items.Count == 0 ? -1 : FocusedIndex);
 
     /// <summary>回転完了後の角度（アニメーション途中でも最終値で判断する）。</summary>
     private double TargetAngle(CategoryNode node) => Mod(node.Slot * SlotAngle + _innerTween.Target, 360);
@@ -2158,6 +2172,12 @@ public partial class OrbitWindow : Window
             case Key.F10 when Keyboard.Modifiers == ModifierKeys.Shift: // 右クリックメニューを開くキー
                 e.Handled = true;
                 return;
+            case Key.LeftCtrl or Key.RightCtrl:
+                UpdateNumberBadges(); // Ctrl を押している間は、位置の番号を出す
+                return;
+            case var k when DigitOf(k) is { } digit && Keyboard.Modifiers.HasFlag(ModifierKeys.Control):
+                HandleNumber(digit); // Ctrl+数字: その位置の項目（テンキーの並び）
+                break;
             case not Key.V when Keyboard.Modifiers.HasFlag(ModifierKeys.Control):
                 e.Handled = true; // Ctrl+Z（元に戻す）など。Ctrl+V（貼り付け）だけは検索を始めるため通す
                 return;
@@ -2208,6 +2228,18 @@ public partial class OrbitWindow : Window
     private void HandleDirection(double dir)
     {
         if (_categories.Count == 0) return;
+        // 上下左右で別のリング・階層へ移ったとき（回転しないとき）も、回転と同じ音を鳴らす。
+        // 外側・中へ進むときは高い音、内側・上の階層へ戻るときは低い音
+        var before = FocusState();
+        int depthBefore = CurrentDepth * 3 + (int)_level;
+        int sounds = _rotateSounds;
+        HandleDirectionCore(dir);
+        if (_rotateSounds == sounds && !FocusState().Equals(before))
+            PlayRotateSound(CurrentDepth * 3 + (int)_level >= depthBefore);
+    }
+
+    private void HandleDirectionCore(double dir)
+    {
         CancelHover();
         if (InGroupMode)
         {
@@ -2629,6 +2661,7 @@ public partial class OrbitWindow : Window
             _trail.Visibility = Visibility.Collapsed;
             _panel.Visibility = Visibility.Collapsed;
             HideNameOverlay();
+            HideNumberBadges();
         }
         _innerRing.Visibility = v;
         _hub.Visibility = v;
@@ -3249,6 +3282,7 @@ public partial class OrbitWindow : Window
         LayoutOuter();
         UpdateHub();
         UpdateHomeLayer();
+        if (_badgeLayer.Visibility == Visibility.Visible) UpdateNumberBadges();
     }
 
     private void ApplyCategoryStyle(CategoryNode node)

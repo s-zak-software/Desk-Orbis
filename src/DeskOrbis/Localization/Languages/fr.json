@@ -517,5 +517,6 @@
  "中を開いているフォルダの名前は変更できません。1つ上に戻ってから変更してください。": "Impossible de renommer un dossier ouvert. Remontez d’un niveau, puis renommez-le.",
  "ファイル名に使えない文字が含まれています（\\ / : * ? \" < > |）。": "Le nom contient des caractères interdits dans les noms de fichier (\\ / : * ? \" < > |).",
  "同じ名前のファイルかフォルダが既にあります。": "Un fichier ou un dossier portant ce nom existe déjà.",
- "名前を変更できませんでした: {0}": "Impossible de renommer : {0}"
+ "名前を変更できませんでした: {0}": "Impossible de renommer : {0}",
+ "その位置を選ぶ": "Choisir cette position"
 }

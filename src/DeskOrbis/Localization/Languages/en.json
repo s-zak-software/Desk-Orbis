@@ -517,5 +517,6 @@
  "中を開いているフォルダの名前は変更できません。1つ上に戻ってから変更してください。": "You cannot rename a folder while it is open. Go up one level, then rename it.",
  "ファイル名に使えない文字が含まれています（\\ / : * ? \" < > |）。": "The name contains characters that cannot be used in file names (\\ / : * ? \" < > |).",
  "同じ名前のファイルかフォルダが既にあります。": "A file or folder with the same name already exists.",
- "名前を変更できませんでした: {0}": "Could not rename: {0}"
+ "名前を変更できませんでした: {0}": "Could not rename: {0}",
+ "その位置を選ぶ": "Pick that position"
 }

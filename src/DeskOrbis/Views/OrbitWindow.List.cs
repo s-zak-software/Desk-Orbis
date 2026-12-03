@@ -376,6 +376,7 @@ public partial class OrbitWindow
             list.Add(("↑ → ↓ ←", L.T("カテゴリを選ぶ")));
             list.Add(("Enter", L.T("最近使った項目")));
             list.Add((L.T("文字"), L.T("検索")));
+            list.Add(NumberHint());
             list.Add(("Esc", L.T("閉じる")));
             return list;
         }
@@ -416,6 +417,7 @@ public partial class OrbitWindow
             enter = L.T("開く");
         else if (_level == Level.Category && _items.Count > 0)
             enter = L.T("外側の項目へ");
+        list.Insert(list.Count - 1, NumberHint());
         // F2: 名前の変更（外周の項目、内側で選んでいる項目、カテゴリ）
         if (_level == Level.Item ? FocusedNode is { } r && CanRename(r.Item) : _level == Level.Category)
             list.Insert(list.Count - 1, ("F2", L.T("名前の変更")));
